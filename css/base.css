@@ -1,0 +1,108 @@
+/* ============================================================
+   base.css — variables, base y fondos
+   ============================================================ */
+
+:root {
+        /* Madera */
+        --wood-darkest: #2e1b0e;
+        --wood-dark: #4a2f1a;
+        --wood: #8b5a2b;
+        --wood-light: #b07c46;
+        --wood-lighter: #d9a566;
+
+        /* Pergamino */
+        --parchment: #f7e2b8;
+        --parchment-dark: #e8c98f;
+
+        /* Tinta */
+        --ink: #3b2410;
+        --ink-soft: #6b4a2a;
+
+        /* Acentos */
+        --green: #5f9a3c;
+        --green-light: #8ccf52;
+        --blue: #4a7ab5;
+        --red: #c85c3c;
+        --gold: #e8c44a;
+
+        --font-pixel: 'VT323', 'Courier New', monospace;
+        --font-title: 'Pixelify Sans', 'VT323', monospace;
+
+        --shadow-hard: 6px 8px 0 rgba(0, 0, 0, .38);
+}
+
+/* ---------- Base ---------- */
+*,
+*::before,
+*::after {
+        box-sizing: border-box;
+}
+
+html {
+        scroll-behavior: smooth;
+}
+
+body {
+        margin: 0;
+        min-height: 100vh;
+        padding-bottom: 130px;
+        font-family: var(--font-pixel);
+        font-size: 20px;
+        line-height: 1.45;
+        color: var(--ink);
+        background: #1a2416;
+        overflow-x: hidden;
+}
+
+/* Fondo pixelado tipo pradera al atardecer */
+body::before {
+        content: '';
+        position: fixed;
+        inset: 0;
+        z-index: -2;
+        background-image: repeating-conic-gradient(#2b3f26 0% 25%, #253620 0% 50%);
+        background-size: 48px 48px;
+}
+
+body::after {
+        content: '';
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        background: radial-gradient(circle at 50% 25%, rgba(0, 0, 0, 0) 0%, rgba(8, 12, 6, .78) 100%);
+}
+
+::selection {
+        background: var(--gold);
+        color: var(--wood-darkest);
+}
+
+/* Scrollbar pixelada */
+::-webkit-scrollbar {
+        width: 14px;
+        height: 14px;
+}
+
+::-webkit-scrollbar-track {
+        background: var(--wood-darkest);
+        border: 2px solid #1c1109;
+}
+
+::-webkit-scrollbar-thumb {
+        background: linear-gradient(var(--wood-lighter), var(--wood));
+        border: 2px solid var(--wood-darkest);
+}
+
+::-webkit-scrollbar-thumb:hover {
+        background: linear-gradient(#e8c98f, var(--wood-lighter));
+}
+
+/* ---------- Iconos ---------- */
+.icon {
+        width: 22px;
+        height: 22px;
+        display: block;
+        image-rendering: pixelated;
+        flex: 0 0 auto;
+}

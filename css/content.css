@@ -1,0 +1,262 @@
+/* ============================================================
+   content.css — tipografía, tablas, código y avisos
+   ============================================================ */
+
+/* ---------- Estado de carga y elementos de apoyo ---------- */
+.panel-loading {
+        color: var(--ink-soft);
+        font-size: 19px;
+}
+
+.panel-body .week-dates {
+        margin: 0 0 16px;
+        padding-left: 12px;
+        border-left: 5px solid var(--gold);
+        font-size: 18px;
+        color: var(--ink-soft);
+}
+
+.panel-body .toc {
+        padding: 12px 16px;
+        background: rgba(140, 207, 82, .13);
+        border: 2px dashed rgba(139, 90, 43, .45);
+}
+
+/* ---------- Tipografía del contenido ---------- */
+.panel-body h2 {
+        margin: 32px 0 12px;
+        font-family: var(--font-title);
+        font-size: 25px;
+        color: var(--wood-dark);
+        border-bottom: 3px solid rgba(139, 90, 43, .35);
+        padding-bottom: 6px;
+}
+
+.panel-body h3 {
+        margin: 26px 0 10px;
+        font-family: var(--font-title);
+        font-size: 21px;
+        color: var(--wood);
+}
+
+.panel-body p {
+        margin: 0 0 14px;
+}
+
+.panel-body .lead {
+        font-size: 22px;
+        color: var(--ink-soft);
+        border-left: 5px solid var(--green);
+        padding-left: 14px;
+        background: rgba(140, 207, 82, .13);
+        padding-top: 8px;
+        padding-bottom: 8px;
+}
+
+.panel-body ul,
+.panel-body ol {
+        margin: 0 0 16px;
+        padding-left: 26px;
+}
+
+.panel-body li {
+        margin-bottom: 7px;
+}
+
+.panel-body strong {
+        color: var(--wood-dark);
+}
+
+.panel-body em {
+        color: var(--ink-soft);
+}
+
+.panel-body a {
+        color: var(--blue);
+        text-decoration: underline dotted;
+}
+
+/* ---------- Tablas ---------- */
+.panel-body table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 0 0 20px;
+        font-size: 19px;
+        border: 3px solid var(--wood-darkest);
+        box-shadow: 4px 4px 0 rgba(0, 0, 0, .28);
+}
+
+.panel-body thead th {
+        background: linear-gradient(var(--wood-lighter), var(--wood));
+        color: var(--wood-darkest);
+        font-family: var(--font-title);
+        font-size: 17px;
+        letter-spacing: 1px;
+        text-align: left;
+        padding: 9px 12px;
+        border-bottom: 3px solid var(--wood-darkest);
+}
+
+.panel-body tbody td {
+        padding: 8px 12px;
+        border-bottom: 2px solid rgba(139, 90, 43, .28);
+}
+
+.panel-body tbody tr:nth-child(even) {
+        background: rgba(217, 165, 102, .22);
+}
+
+.panel-body tbody tr:hover {
+        background: rgba(232, 196, 74, .35);
+}
+
+/* ---------- Código ---------- */
+.panel-body pre {
+        position: relative;
+        margin: 0 0 20px;
+        padding: 16px 18px;
+        overflow-x: auto;
+        font-family: 'Courier New', monospace;
+        font-size: 15px;
+        line-height: 1.55;
+        color: #e8f0d8;
+        background: #232d1c;
+        border: 3px solid var(--wood-darkest);
+        box-shadow: inset 0 0 0 3px #33422a, 4px 4px 0 rgba(0, 0, 0, .3);
+        white-space: pre;
+}
+
+.panel-body code {
+        font-family: 'Courier New', monospace;
+        font-size: .92em;
+        background: rgba(139, 90, 43, .2);
+        border: 2px solid rgba(139, 90, 43, .35);
+        padding: 0 5px;
+        color: var(--wood-dark);
+}
+
+.panel-body pre code {
+        background: none;
+        border: none;
+        padding: 0;
+        color: inherit;
+        font-size: inherit;
+}
+
+.copy-btn {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        font-family: var(--font-pixel);
+        font-size: 15px;
+        padding: 2px 10px;
+        color: var(--parchment);
+        background: var(--wood);
+        border: 2px solid var(--wood-darkest);
+        cursor: pointer;
+        opacity: 0;
+        transition: opacity .15s ease, filter .1s ease;
+}
+
+.panel-body pre:hover .copy-btn {
+        opacity: 1;
+}
+
+.copy-btn:hover {
+        filter: brightness(1.2);
+}
+
+/* ---------- Cajas de aviso ---------- */
+.tip,
+.note,
+.warn {
+        position: relative;
+        margin: 0 0 20px;
+        padding: 14px 18px 14px 50px;
+        border: 3px solid var(--wood-darkest);
+        box-shadow: 4px 4px 0 rgba(0, 0, 0, .25);
+        font-size: 19px;
+}
+
+.tip::before,
+.note::before,
+.warn::before {
+        position: absolute;
+        left: 14px;
+        top: 50%;
+        transform: translateY(-50%);
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        font-family: var(--font-title);
+        font-size: 18px;
+        color: var(--parchment);
+        border: 2px solid var(--wood-darkest);
+}
+
+.tip {
+        background: rgba(140, 207, 82, .25);
+}
+
+.tip::before {
+        content: '✓';
+        background: var(--green);
+}
+
+.note {
+        background: rgba(74, 122, 181, .2);
+}
+
+.note::before {
+        content: 'i';
+        background: var(--blue);
+}
+
+.warn {
+        background: rgba(200, 92, 60, .22);
+}
+
+.warn::before {
+        content: '!';
+        background: var(--red);
+}
+
+/* ---------- Badges de calidad ---------- */
+.badge {
+        display: inline-block;
+        padding: 0 8px;
+        font-size: 16px;
+        border: 2px solid var(--wood-darkest);
+        color: var(--wood-darkest);
+        margin-right: 4px;
+}
+
+.badge-normal {
+        background: #ddd2b8;
+}
+
+.badge-silver {
+        background: #cfd8e0;
+}
+
+.badge-gold {
+        background: var(--gold);
+}
+
+.badge-iridium {
+        background: #b48ce0;
+}
+
+/* ---------- Teclas ---------- */
+kbd {
+        display: inline-block;
+        font-family: var(--font-pixel);
+        font-size: 16px;
+        padding: 1px 7px;
+        margin: 0 2px;
+        color: var(--parchment);
+        background: var(--wood);
+        border: 2px solid var(--wood-darkest);
+        box-shadow: 0 3px 0 var(--wood-darkest);
+}

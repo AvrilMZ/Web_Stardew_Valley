@@ -1,0 +1,109 @@
+/* ============================================================
+   responsive.css — responsive y accesibilidad
+   ============================================================ */
+
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
+@media (max-width: 900px) {
+        body {
+                font-size: 19px;
+                padding-bottom: 160px;
+        }
+
+        .workspace {
+                grid-template-columns: 1fr;
+                gap: 18px;
+        }
+
+        .sidebar {
+                position: static;
+        }
+
+        .sub-list {
+                flex-direction: row;
+                flex-wrap: wrap;
+        }
+
+        .sub-list li {
+                flex: 1 1 45%;
+        }
+
+        .panel-body {
+                padding: 20px 18px 26px;
+        }
+
+        .panel-head {
+                padding: 14px 16px;
+        }
+
+        .panel-title {
+                font-size: 23px;
+        }
+
+        .tab {
+                padding: 8px 12px 10px;
+                font-size: 17px;
+        }
+
+        .tab-label {
+                display: none;
+        }
+
+        .tab-key {
+                display: none;
+        }
+
+        .panel-body table {
+                font-size: 17px;
+                display: block;
+                overflow-x: auto;
+        }
+}
+
+@media (max-width: 520px) {
+        .topbar {
+                padding: 14px 14px 6px;
+        }
+
+        .app {
+                padding: 8px 14px 0;
+        }
+
+        .brand-title {
+                font-size: 24px;
+        }
+
+        .hud-box {
+                padding: 4px 10px;
+        }
+
+        .hud-value {
+                font-size: 19px;
+        }
+
+        .sub-list li {
+                flex: 1 1 100%;
+        }
+
+        .dialogue {
+                padding: 10px 12px;
+        }
+
+        .dialogue-text {
+                font-size: 17px;
+        }
+}
+
+/* ---------- Accesibilidad: menos movimiento ---------- */
+@media (prefers-reduced-motion: reduce) {
+
+        *,
+        *::before,
+        *::after {
+                animation-duration: .01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: .01ms !important;
+                scroll-behavior: auto !important;
+        }
+}

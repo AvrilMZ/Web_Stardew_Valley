@@ -1,0 +1,83 @@
+/* ============================================================
+   dialogue.css — caja de diálogo inferior
+   ============================================================ */
+
+/* ============================================================
+   CAJA DE DIÁLOGO INFERIOR
+   ============================================================ */
+.dialogue {
+        position: fixed;
+        left: 50%;
+        bottom: 16px;
+        transform: translateX(-50%);
+        z-index: 50;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        width: min(880px, calc(100% - 32px));
+        padding: 12px 20px;
+        background: var(--parchment);
+        border: 3px solid var(--wood-darkest);
+        box-shadow:
+                inset 0 0 0 3px var(--wood-lighter),
+                0 0 0 4px var(--wood),
+                0 0 0 7px var(--wood-darkest),
+                0 10px 26px rgba(0, 0, 0, .5);
+        animation: dialogueIn .35s ease both;
+}
+
+@keyframes dialogueIn {
+        from {
+                transform: translate(-50%, 24px);
+                opacity: 0;
+        }
+
+        to {
+                transform: translate(-50%, 0);
+                opacity: 1;
+        }
+}
+
+.dialogue-portrait {
+        display: grid;
+        place-items: center;
+        width: 48px;
+        height: 48px;
+        font-size: 26px;
+        background: #cfe3b8;
+        border: 3px solid var(--wood-darkest);
+        box-shadow: inset 0 0 0 2px #fff;
+        flex: 0 0 auto;
+}
+
+.dialogue-body {
+        flex: 1 1 auto;
+        min-width: 0;
+}
+
+.dialogue-text {
+        margin: 0;
+        font-size: 20px;
+        color: var(--ink);
+        min-height: 1.4em;
+}
+
+.dialogue-arrow {
+        font-size: 18px;
+        color: var(--wood);
+        animation: blink 1s steps(2, start) infinite;
+        flex: 0 0 auto;
+}
+
+@keyframes blink {
+
+        0%,
+        50% {
+                opacity: 1;
+        }
+
+        50.01%,
+        100% {
+                opacity: 0;
+        }
+}
