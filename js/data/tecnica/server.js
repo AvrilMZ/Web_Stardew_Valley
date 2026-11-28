@@ -1,4 +1,4 @@
-import { subsection } from '../_helper.js';
+import { subsection } from '../helpers.js';
 
 export default subsection(
         'server',

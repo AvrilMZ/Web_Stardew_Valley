@@ -1,5 +1,5 @@
 import { ICONS } from '../icons.js';
-import { section } from '../_helper.js';
+import { section } from '../helpers.js';
 
 import introduccion from './introduccion.js';
 import estructura from './estructura.js';
