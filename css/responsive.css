@@ -70,20 +70,20 @@
                 padding: 8px 14px 0;
         }
 
-        .brand-title {
-                font-size: 24px;
-        }
-
-        .hud-box {
-                padding: 4px 10px;
-        }
-
-        .hud-value {
-                font-size: 19px;
+        .brand-logo {
+                height: 44px;
         }
 
         .sub-list li {
                 flex: 1 1 100%;
+        }
+
+        .credits-grid {
+                grid-template-columns: 1fr;
+        }
+
+        .panel-body .file-list {
+                grid-template-columns: 1fr;
         }
 
         .dialogue {

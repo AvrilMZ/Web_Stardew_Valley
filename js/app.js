@@ -9,12 +9,11 @@ import { SFX } from './sound.js';
         'use strict';
 
         const els = {
+                brand: document.getElementById('brandLink'),
                 tabs: document.getElementById('mainTabs'),
                 sidebar: document.getElementById('sidebar'),
                 panel: document.getElementById('contentPanel'),
                 dialogue: document.getElementById('dialogueText'),
-                clock: document.getElementById('clock'),
-                dateBadge: document.getElementById('dateBadge'),
                 soundBtn: document.getElementById('soundToggle'),
                 soundIcon: document.getElementById('soundIcon')
         };
@@ -63,12 +62,16 @@ import { SFX } from './sound.js';
         }
 
         /* ---------- Carga de contenido ---------- */
+        const IS_LOCAL = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+
         function loadHtml(section, sub) {
                 const url = 'content/' + section.id + '/' + sub.file;
-                if (htmlCache.has(url)) return Promise.resolve(htmlCache.get(url));
+
+                /* En desarrollo se salta la caché para ver los cambios al instante */
+                if (!IS_LOCAL && htmlCache.has(url)) return Promise.resolve(htmlCache.get(url));
                 if (inFlight.has(url)) return inFlight.get(url);
 
-                const req = fetch(url)
+                const req = fetch(url, { cache: IS_LOCAL ? 'no-store' : 'default' })
                         .then(function (res) {
                                 if (!res.ok) throw new Error('HTTP ' + res.status);
                                 return res.text();
@@ -116,7 +119,7 @@ import { SFX } from './sound.js';
                         btn.className = 'tab' + (sec.id === state.section.id ? ' active' : '');
                         btn.setAttribute('role', 'tab');
                         btn.setAttribute('aria-selected', sec.id === state.section.id ? 'true' : 'false');
-                        btn.innerHTML = sec.icon + '<span class="tab-label">' + sec.label + '</span>' +
+                        btn.innerHTML = (sec.icon || '') + '<span class="tab-label">' + sec.label + '</span>' +
                                 '<span class="tab-key">' + (i + 1) + '</span>';
 
                         btn.addEventListener('mouseenter', function () {
@@ -183,7 +186,7 @@ import { SFX } from './sound.js';
         /* ---------- Render: panel de contenido ---------- */
         function panelMarkup(body, prev, next) {
                 return '<div class="panel-head">' +
-                        '<span class="panel-icon">' + state.section.icon + '</span>' +
+                        '<span class="panel-icon">' + (state.section.icon || '') + '</span>' +
                         '<div class="panel-head-text">' +
                         '<p class="panel-kicker">' + state.section.label + '</p>' +
                         '<h1 class="panel-title">' + state.sub.label + '</h1>' +
@@ -284,26 +287,17 @@ import { SFX } from './sound.js';
                 typeText(els.dialogue, state.sub.hint || 'Selecciona una subsección del menú de la izquierda.');
         }
 
-        /* ---------- Reloj decorativo del HUD ---------- */
-        let gameMinutes = 6 * 60;
-        let gameDay = 1;
-        const SEASONS = ['Primavera', 'Verano', 'Otoño', 'Invierno'];
-
-        function updateClock() {
-                const h24 = Math.floor(gameMinutes / 60) % 24;
-                const m = gameMinutes % 60;
-                const suffix = h24 >= 12 ? 'pm' : 'am';
-                let h12 = h24 % 12;
-                if (h12 === 0) h12 = 12;
-                els.clock.textContent = h12 + ':' + String(m).padStart(2, '0') + ' ' + suffix;
-                els.dateBadge.textContent = SEASONS[Math.floor((gameDay - 1) / 28) % 4] + ' · Día ' + (((gameDay - 1) % 28) + 1);
-        }
-
-        setInterval(function () {
-                gameMinutes += 10;
-                if (gameMinutes >= 24 * 60) { gameMinutes = 6 * 60; gameDay++; }
-                updateClock();
-        }, 4000);
+        /* ---------- Logo: volver a la pestaña de inicio ---------- */
+        els.brand.addEventListener('click', function (e) {
+                e.preventDefault();
+                const first = DOCS[0];
+                if (state.section.id === first.id && state.sub.id === first.subsections[0].id) {
+                        SFX.deny();
+                        return;
+                }
+                SFX.tab();
+                navigate(first.id, first.subsections[0].id);
+        });
 
         /* ---------- Toggle de sonido ---------- */
         els.soundBtn.addEventListener('click', function () {
@@ -314,7 +308,7 @@ import { SFX } from './sound.js';
                 typeText(els.dialogue, on ? 'Sonido activado.' : 'Sonido desactivado.');
         });
 
-        /* ---------- Atajos de teclado 1-2-3 ---------- */
+        /* ---------- Atajos numéricos de pestaña ---------- */
         document.addEventListener('keydown', function (e) {
                 if (e.target.matches('input, textarea')) return;
                 const n = parseInt(e.key, 10);
@@ -346,6 +340,5 @@ import { SFX } from './sound.js';
         if (!location.hash) {
                 location.replace('#/' + DOCS[0].id + '/' + DOCS[0].subsections[0].id);
         }
-        updateClock();
         render(false);
 })();

@@ -4,9 +4,10 @@
 <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Stardew Valley — Documentación</title>
+        <title>Stardew Valley - Documentación</title>
+        <link rel="icon" type="image/png" href="assets/chicken_logo.png">
         <meta name="description"
-                content="Documentación de Stardew Valley: manual de usuario, manual del proyecto y documentación técnica.">
+                content="Documentación de Stardew Valley: manual de usuario, manual del proyecto, documentación técnica y créditos.">
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400..700&family=VT323&display=swap"
@@ -19,6 +20,7 @@
         <link rel="stylesheet" href="css/sidebar.css">
         <link rel="stylesheet" href="css/panel.css">
         <link rel="stylesheet" href="css/content.css">
+        <link rel="stylesheet" href="css/credits.css">
         <link rel="stylesheet" href="css/dialogue.css">
         <link rel="stylesheet" href="css/responsive.css">
 </head>
@@ -28,22 +30,14 @@
         <!-- ===== HUD superior ===== -->
         <header class="topbar">
                 <div class="brand">
-                        <span class="brand-mark" aria-hidden="true">🌾</span>
-                        <div>
-                                <h1 class="brand-title">Stardew Valley</h1>
-                                <p class="brand-sub">Taller de Programación - FIUBA</p>
-                        </div>
+                        <a class="brand-link" id="brandLink" href="#/" title="Volver al inicio">
+                                <h1 class="brand-title">
+                                        <img class="brand-logo" src="assets/stardew_logo.png" alt="Stardew Valley — volver al inicio">
+                                </h1>
+                        </a>
                 </div>
 
                 <div class="hud">
-                        <div class="hud-box" title="Fecha del juego">
-                                <span class="hud-label">Fecha</span>
-                                <span class="hud-value" id="dateBadge">Primavera · Día 1</span>
-                        </div>
-                        <div class="hud-box hud-clock" title="Hora del juego">
-                                <span class="hud-label">Hora</span>
-                                <span class="hud-value" id="clock">6:00 am</span>
-                        </div>
                         <button class="hud-btn" id="soundToggle" type="button" aria-pressed="true"
                                 title="Activar/desactivar sonido">
                                 <span id="soundIcon">🔊</span>

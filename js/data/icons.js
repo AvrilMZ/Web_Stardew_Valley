@@ -26,5 +26,16 @@ export const ICONS = {
     <rect x="6" y="13" width="4" height="2" fill="#8b5a2b"/>
     <rect x="1" y="6" width="2" height="4" fill="#8b5a2b"/>
     <rect x="13" y="6" width="2" height="4" fill="#8b5a2b"/>
+  </svg>`,
+
+        star: `<svg class="icon" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+    <rect x="7" y="1" width="2" height="2" fill="#fff6c8"/>
+    <rect x="6" y="3" width="4" height="2" fill="#e8c44a"/>
+    <rect x="1" y="5" width="14" height="2" fill="#e8c44a"/>
+    <rect x="3" y="7" width="10" height="2" fill="#e8c44a"/>
+    <rect x="5" y="9" width="6" height="2" fill="#d4a832"/>
+    <rect x="6" y="11" width="4" height="2" fill="#d4a832"/>
+    <rect x="4" y="13" width="3" height="2" fill="#b8862a"/>
+    <rect x="9" y="13" width="3" height="2" fill="#b8862a"/>
   </svg>`
 };

@@ -1,0 +1,103 @@
+/* ============================================================
+   credits.css — tarjetas del equipo
+   ============================================================ */
+.credits-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        gap: 16px;
+        margin: 0 0 22px;
+}
+
+.credit-card {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px;
+        background: var(--parchment-dark);
+        border: 3px solid var(--wood-darkest);
+        box-shadow: inset 0 0 0 3px var(--wood-lighter), 4px 4px 0 rgba(0, 0, 0, .3);
+}
+
+/* Las tarjetas son enlaces: se saca el estilo de link del panel y se animan como las pestañas */
+.panel-body .credit-card {
+        color: inherit;
+        text-decoration: none;
+        transition: transform .1s ease, filter .12s ease, box-shadow .1s ease;
+}
+
+.panel-body .credit-card:hover {
+        transform: translateY(-3px);
+        filter: brightness(1.09);
+}
+
+.panel-body .credit-card:active {
+        transform: translateY(2px);
+        box-shadow: inset 0 0 0 3px var(--wood-lighter), 2px 2px 0 rgba(0, 0, 0, .35);
+}
+
+.panel-body .credit-card:focus-visible {
+        outline: 3px solid var(--gold);
+        outline-offset: 3px;
+}
+
+.credit-avatar {
+        display: grid;
+        place-items: center;
+        width: 46px;
+        height: 46px;
+        flex: 0 0 auto;
+        font-family: var(--font-title);
+        font-size: 18px;
+        color: var(--parchment);
+        border: 3px solid var(--wood-darkest);
+        box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .25), 2px 2px 0 rgba(0, 0, 0, .35);
+}
+
+.avatar-red {
+        background: var(--red);
+}
+
+.avatar-green {
+        background: var(--green);
+}
+
+.avatar-blue {
+        background: var(--blue);
+}
+
+.avatar-gold {
+        background: var(--gold);
+        color: var(--wood-darkest);
+}
+
+.credit-card-body {
+        min-width: 0;
+}
+
+/* Se prefija con .panel-body para ganarle a `.panel-body p` (margin 14px) */
+.panel-body .credit-name {
+        margin: 0;
+        line-height: 1.15;
+        font-family: var(--font-title);
+        font-size: 19px;
+        color: var(--wood-darkest);
+}
+
+.panel-body .credit-role {
+        margin: 0;
+        line-height: 1.15;
+        font-size: 17px;
+        color: var(--ink-soft);
+}
+
+.panel-body .file-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px 16px;
+        margin: 0 0 18px;
+        padding-left: 22px;
+}
+
+.panel-body .file-list li {
+        margin-bottom: 0;
+}
