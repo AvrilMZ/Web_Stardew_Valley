@@ -1,5 +1,59 @@
 <p class="lead">Editor del mundo del juego.</p>
 
-<div class="note">
-  <strong>Pendiente de documentar:</strong> esta sección del wiki todavía no tiene contenido.
-</div>
+<p>El editor es un programa independiente del cliente-servidor, hecho principalmente en C++ junto con QT. Este programa
+  permite crear y editar mundos del juego implementado, y a estos mundos se guardan en archivos <code>.toml</code> que
+  luego lee el servidor. Sus componentes se comunican a través de señales y slots de QT.</p>
+
+<h2>Clases principales</h2>
+
+<ul>
+  <li><strong>Editor Window:</strong> coordina la interfaz principal. Crea los componentes esenciales, realiza las
+    conexiones entre ellos y cambia de zona (Granja, Pueblo, Interior, Caverna) dependiendo la selección del usuario.
+  </li>
+  <li><strong>MapView:</strong> este es un widget que dibuja el mapa y capta los eventos cometidos por el mouse. Se
+    utiliza la clase <code>MapPainter</code> para la edición de pintado y borrado, y utiliza la clase
+    <code>MapHistory</code> para obtener el historial de los mapas anteriores así se puede realizar el Deshacer.</li>
+  <li><strong>OptionsPanel:</strong> representa a una paleta de assets agrupados por categorías. Al seleccionar uno, se
+    emite una señal así MapView lo utiliza como nuevo pincel.</li>
+  <li><strong>SpriteSheet:</strong> es un catálogo de todos los assets. Cada opción (<code>TileOption</code>) define un
+    sprite con su capa, sus propiedades, su colisión y si representa una entidad o un portal.</li>
+  <li><strong>Map:</strong> representa a un mapa dividido en cinco capas: tiles, overlays, walls, entities y npcs.
+    También define los portales y las zonas de spawneo. Además, valida cada colocación y permite agregar y quitar filas
+    y columnas.</li>
+  <li><strong>World:</strong> agrupa los diferentes mapas del mundo. Define los portales entre un mapa y otro, y valida
+    que el mundo cumpla con lo pedido para que se pueda jugar.</li>
+</ul>
+
+<h2>Formato de los archivos <code>.toml</code></h2>
+
+<h3>Estructura general de un archivo</h3>
+
+<pre><code class="language-toml">[world]
+name = "Mi mundo"
+max_players = 2          # cantidad de cabañas de la granja
+
+[farm]                   # un Map
+[town]                   # un Map
+
+[[home_interiors]]       # uno por cabaña
+number = 0               # 0, 1, 2... en orden
+
+[[cavern_levels]]        # exactamente 10, en orden
+number = 1               # 1 a 10
+</code></pre>
+
+<p>Cada mapa tiene las mismas claves como:</p>
+<ul>
+  <li><code>width</code>: ancho del mapa.</li>
+  <li><code>height</code>: alto del mapa.</li>
+  <li><code>tiles</code>: representa a la primera capa del mapa: el piso.</li>
+  <li><code>overlays</code>: es una capa que va por encima del piso.</li>
+  <li><code>walls</code>: son las paredes del mapa.</li>
+  <li><code>entities</code>: es una representación para los objetos grandes (cabañas, árboles, etc).</li>
+  <li><code>npcs</code>: son los npcs del pueblo.</li>
+  <li><code>cells</code>: son las celdas con colisión y propiedades del tile definidas para las entidades.</li>
+  <li><code>portals</code>: son las conexiones entre mapas.</li>
+  <li><code>spawn_zones</code>: zonas donde aparecen monstruos o minerales.</li>
+</ul>
+
+<p>En cambio, el mundo solo tiene el nombre, la cantidad máxima de jugadores y los diferentes mapas.</p>

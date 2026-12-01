@@ -8,6 +8,96 @@ import { SFX } from './sound.js';
 (function () {
         'use strict';
 
+        /* ---------- Render de mermaid ---------- */
+        let mermaidReady = false;
+
+        function initMermaid() {
+                if (mermaidReady || !window.mermaid) return false;
+                window.mermaid.initialize({
+                        startOnLoad: false,
+                        securityLevel: 'loose',
+                        htmlLabels: false,
+                        theme: 'base',
+                        themeVariables: {
+                                fontFamily: 'VT323, "Courier New", monospace',
+                                fontSize: '17px',
+                                primaryColor: '#f7e2b8',
+                                primaryTextColor: '#3b2410',
+                                primaryBorderColor: '#4a2f1a',
+                                lineColor: '#8b5a2b',
+                                secondaryColor: '#d9a566',
+                                tertiaryColor: '#e8c98f',
+                                noteBkgColor: '#e8c44a',
+                                noteTextColor: '#3b2410',
+                                noteBorderColor: '#4a2f1a'
+                        },
+                        flowchart: {
+                                curve: 'basis',
+                                htmlLabels: false,
+                                useMaxWidth: true,
+                                nodeSpacing: 45,
+                                rankSpacing: 55
+                        }
+                });
+                mermaidReady = true;
+                return true;
+        }
+
+        let mermaidLoading = null;
+
+        function loadMermaid() {
+                if (window.mermaid) return Promise.resolve();
+                if (!mermaidLoading) {
+                        mermaidLoading = new Promise(function (resolve, reject) {
+                                const script = document.createElement('script');
+                                script.src = 'js/vendor/mermaid.min.js?v=2';
+                                script.onload = function () { resolve(); };
+                                script.onerror = function () {
+                                        mermaidLoading = null;
+                                        reject(new Error('no se pudo cargar js/vendor/mermaid.min.js'));
+                                };
+                                document.head.appendChild(script);
+                        });
+                }
+                return mermaidLoading;
+        }
+
+        function showDiagramError(nodes, message) {
+                nodes.forEach(function (node) {
+                        if (node.querySelector('svg')) return;
+                        node.classList.add('mermaid-error');
+                        node.textContent = message;
+                });
+        }
+
+        async function renderDiagrams() {
+                const nodes = els.panel.querySelectorAll('div.mermaid:not([data-processed])');
+                if (!nodes.length) return;
+
+                try {
+                        await loadMermaid();
+                } catch (err) {
+                        showDiagramError(nodes, 'No se pudo cargar Mermaid: ' + err.message +
+                                '. Recargá con Ctrl+F5.');
+                        return;
+                }
+
+                if (!initMermaid()) return;
+                try {
+                        /* Esperamos a la fuente (con límite) para que Mermaid mida el texto final. */
+                        if (document.fonts && document.fonts.ready) {
+                                await Promise.race([
+                                        document.fonts.ready,
+                                        new Promise(function (resolve) { setTimeout(resolve, 1500); })
+                                ]);
+                        }
+                        await window.mermaid.run({ nodes: nodes });
+                } catch (err) {
+                        console.error('No se pudieron renderizar los diagramas:', err);
+                        showDiagramError(nodes, 'Error al renderizar el diagrama: ' + err.message);
+                }
+        }
+
         const els = {
                 brand: document.getElementById('brandLink'),
                 tabs: document.getElementById('mainTabs'),
@@ -266,6 +356,7 @@ import { SFX } from './sound.js';
                 els.panel.innerHTML = panelMarkup(body, route.prev, route.next);
                 bindNav(route.prev, route.next);
                 bindCopy();
+                renderDiagrams();
 
                 /* Animación de "abrir menú" */
                 els.panel.classList.remove('enter');

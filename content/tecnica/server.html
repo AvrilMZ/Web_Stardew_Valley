@@ -1,5 +1,789 @@
-<p class="lead">Componente servidor del sistema.</p>
+<h2>Organización en capas</h2>
 
-<div class="note">
-  <strong>Pendiente de documentar:</strong> esta sección del wiki todavía no tiene contenido.
-</div>
+<pre><code>server/
+├── core/           IDs, direcciones
+├── domain/         estado y reglas del juego
+├── application/    casos de uso
+├── infrastructure/ config, bucle, red
+├── config/         valores tuneables
+├── data/           contenido del juego
+├── main.cpp        entrada
+└── server.cpp      composición</code></pre>
+
+<p>La dirección de dependencias es <code>infrastructure → application → domain → core</code>. <code>domain</code>
+    contiene el modelo y las reglas; <code>application</code> orquesta los casos de uso y define los puertos que
+    necesitan; <code>infrastructure</code> conecta esos casos con la configuración, el bucle y las entradas/salidas del
+    juego. <code>core</code> aporta tipos compartidos y no depende de las otras capas.</p>
+
+<p><code>common/</code> (fuera de <code>server/</code>) reúne tipos y utilidades compartidas con el cliente, como
+    coordenadas y direcciones. No es una capa del servidor.</p>
+
+<h3>core</h3>
+
+<p><code>StrongId</code>, los aliases de IDs y <code>Direction</code>. Es vocabulario estable que usan todas las capas;
+    no contiene reglas.</p>
+
+<h3>domain</h3>
+
+<p><code>World</code>, <code>Map</code>, <code>Tile</code>, <code>Player</code>, <code>Inventory</code>,
+    <code>Item</code>, <code>Placeable</code>/<code>Bed</code>/<code>Chest</code>,
+    <code>GameClock</code>/<code>GameTime</code> y las estructuras de configuración. Contiene invariantes y transiciones
+    de estado, pero no sabe de dónde vienen los datos.
+</p>
+
+<h3>application</h3>
+
+<p>Casos de uso: <code>InventoryService</code>, <code>PlayerManager</code>, <code>PlayerInitializer</code>,
+    <code>ItemRegistry</code>, <code>TimeService</code>, los comandos. Orquesta el dominio sin conocer el transporte.
+</p>
+
+<h3>infrastructure</h3>
+
+<p><code>config</code> carga TOML y devuelve estructuras del dominio. <code>game</code> contiene el bucle, el despacho
+    de comandos y los handlers. <code>network</code> es el transporte. <code>main.cpp</code> y <code>server.cpp</code>
+    son el composition root.</p>
+
+<h2>Configuración y contenido</h2>
+
+<ul>
+    <li><code>config/game.toml</code> define valores ajustables —por ejemplo, atributos del jugador, precios, velocidad
+        del día, límites y estadísticas— y rutas como <code>game.maps_dir</code> y <code>game.saves_dir</code>.</li>
+    <li><code>data/game_data.toml</code> define el contenido que usa el juego: items y selección inicial, cultivos,
+        animales, vendedores y sets del centro comunitario.</li>
+    <li><code>maps/*.toml</code> contiene mundos exportados por el editor. Cada archivo incluye metadatos para mostrar
+        el mundo en la lista y los datos de sus mapas.</li>
+</ul>
+
+<p>Al construir <code>MatchesMonitor</code>, <code>WorldListLoader</code> recorre <code>game.maps_dir</code> y lee de
+    cada TOML sólo <code>[world].name</code> y <code>[world].max_players</code> para armar el listado; descarta los
+    archivos sin esos metadatos válidos y limita el máximo de jugadores al de <code>game.toml</code>. Cuando se crea una
+    partida con un mundo elegido, <code>Match</code> pasa el archivo completo a <code>TomlWorldLoader</code>, que
+    convierte sus datos en mapas y elementos del dominio. El mundo anterior se reemplaza una vez que terminó de
+    construir la colección de mapas. Si no se encuentra ningún archivo con metadatos válidos,
+    <code>WorldListLoader</code> lanza <code>WorldLoadError</code>.
+</p>
+
+<div class="mermaid">flowchart TD
+    configFile["config/game.toml"] --&gt; configLoader["TomlConfigLoader"]
+    configLoader --&gt; gameConfig["GameConfig"]
+    dataFile["data/game_data.toml"] --&gt; dataLoader["TomlGameDataLoader"]
+    dataLoader --&gt; gameData["GameData"]
+    gameData --&gt; itemRegistry["ItemRegistry"]
+    gameData --&gt; cropRegistry["CropRegistry"]
+    gameData --&gt; animalRegistry["AnimalRegistry"]
+    gameConfig --&gt; animalRegistry
+    gameData --&gt; gameServer["Server / servicios de partida"]
+    gameConfig --&gt; gameServer
+    mapsDir["game.maps_dir"] --&gt; worldList["WorldListLoader"]
+    worldList --&gt; selected["WorldEntry elegido"]
+    selected --&gt; worldLoader["TomlWorldLoader"]
+    worldLoader --&gt; world["World de la partida"]</div>
+
+<h2>Identificadores tipados: <code>StrongId</code></h2>
+
+<p>Un ID suelto (<code>uint16_t</code>, <code>std::string</code>) no distingue entidades: nada impide pasar un
+    <code>MapId</code> donde va un <code>PlayerId</code>. <code>StrongId</code> agrega un tag fantasma que solo existe
+    en tiempo de compilación:
+</p>
+
+<pre><code class="language-cpp">struct PlayerTag {};
+struct MapTag {};
+struct ItemTag {};
+...
+
+using PlayerId = StrongId&lt;PlayerTag, std::uint16_t&gt;;
+using MapId = StrongId&lt;MapTag, std::uint16_t&gt;;
+using ItemId = StrongId&lt;ItemTag, std::string&gt;;
+...</code></pre>
+
+<p><code>StrongId</code> guarda un único valor, expone <code>.value()</code>, comparación, <code>&lt;</code>,
+    <code>++</code> y una especialización de <code>std::hash</code>. Consecuencias:
+</p>
+
+<ul>
+    <li><code>PlayerId</code> y <code>MapId</code> son tipos distintos aunque ambos envuelvan <code>uint16_t</code>;
+        intercambiarlos no compila.</li>
+    <li>El constructor es <code>explicit</code>: no hay conversiones implícitas desde el entero o string subyacente. Las
+        conversiones se ven en el código (<code>PlayerId{ id }</code>).</li>
+    <li>Sirve como clave de <code>unordered_map</code> gracias al hash; <code>&lt;</code> queda disponible para
+        contenedores ordenados.</li>
+    <li><code>ItemId</code> usa <code>std::string</code> porque los items se definen en el TOML de contenido con IDs
+        legibles y estables. Los IDs de entidades generadas en runtime (jugadores, mapas, placeables) usan enteros;
+        <code>PlaceableId</code> es <code>uint32_t</code> porque crece con los objetos colocados.
+    </li>
+</ul>
+
+<p>La alternativa <code>using PlayerId = uint16_t</code> no da ninguna seguridad. Un <code>enum class</code> serviría
+    para IDs numéricos fijos, pero no para un <code>ItemId</code> basado en string ni para reutilizar comparación, hash
+    e incremento sin duplicar código. El template cubre ambos casos. El costo es más verbosidad en firmas y mensajes de
+    error; se acepta porque los cruces de IDs se detectan al compilar.</p>
+
+<h2>Movimiento de entidades y colisiones</h2>
+
+<p><code>MovableEntity</code> es la base común de jugadores, enemigos y animales. Guarda dos coordenadas sincronizadas:
+    <code>MapPosition</code> indica el tile que la entidad ocupa principalmente, mientras <code>units</code> conserva su
+    posición precisa. Un tile mide 16 unidades (<code>UNITS_PER_TILE</code>, igual al tamaño de los sprites); las
+    entidades ocupan un área de un tile. Al moverse, el tile lógico cambia al cruzar la mitad del siguiente, aunque la
+    entidad se detenga entre tiles. <code>TileUnits</code> centraliza las conversiones y calcula qué tiles toca esa
+    área.
+</p>
+
+<p>La orden de movimiento sólo guarda dirección y estado <code>is_moving</code> en el jugador. Después,
+    <code>WorldMovementService</code> acumula el tiempo transcurrido y lo convierte a unidades según la velocidad
+    configurada y el multiplicador del jugador. Consume el acumulador de a una unidad por paso: antes de actualizar la
+    posición exacta, pregunta a <code>World::can_occupy</code> si el destino está libre. Si queda bloqueado, detiene el
+    movimiento y descarta el resto acumulado. Al cruzar a otro tile, revisa si hay un portal y, de ser así, cambia al
+    destino. Enemigos y animales tienen sus propios servicios de movimiento, pero también consultan
+    <code>World::can_occupy</code>.
+</p>
+
+<p>La validación combina dos fuentes de colisión:</p>
+
+<ul>
+    <li><strong>Estática, definida por el mapa:</strong> <code>TileProperties::walkable</code> indica si el suelo
+        permite pasar. <code>Map::is_area_walkable</code> comprueba todos los tiles que toca el área de la entidad, y
+        también rechaza posiciones fuera del mapa o sobre un nodo mineral. Los placeables añadidos durante la partida
+        registran una celda no transitable y la liberan al retirarse.</li>
+    <li><strong>Dinámica, definida por ocupantes actuales:</strong> <code>GameLoop</code> mantiene actualizada la lista
+        que entrega a <code>World</code>: jugadores, enemigos vivos y animales. <code>DynamicCollision</code> descarta a
+        la entidad que intenta moverse y a ocupantes de otros mapas; para el resto, bloquea si el tile de destino está
+        ocupado o si sus áreas en unidades se solapan. En tiles de portal no se aplica esta colisión dinámica, para
+        permitir que las entidades coincidan allí y puedan entrar.</li>
+</ul>
+
+<p>El editor comparte <code>TileProperties</code> con el servidor. Cada definición de tile del editor aporta valores de
+    <code>walkable</code>, <code>tillable</code>, <code>plantable</code>, <code>interactable</code>,
+    <code>spawn_zone</code> y <code>mineral_zone</code>.<code>walkable</code> alimenta la colisión estática; las demás
+    propiedades habilitan reglas como labrar/plantar, interacción y zonas de aparición.
+</p>
+
+<div class="mermaid">flowchart TD
+    command["StartMovementCommand: fija dirección y estado"] --&gt; player["Player / MovableEntity"]
+    loop["GameLoop: actualiza el mundo"] --&gt; movement["WorldMovementService"]
+    loop --&gt; refresh["GameLoop::refresh_collisions"]
+    refresh --&gt; participants["Lista de jugadores, enemigos vivos y animales"]
+    player --&gt; movement
+    movement --&gt; step["Propone el siguiente paso de 1 unidad"]
+    step --&gt; check{"World::can_occupy"}
+    check --&gt; static["Map::is_area_walkable&lt;br/&gt;walkable, celdas y minerales"]
+    check --&gt; dynamic["DynamicCollision::is_occupied"]
+    participants --&gt; dynamic
+    static --&gt; accepted{"¿Ambas comprobaciones están libres?"}
+    dynamic --&gt; accepted
+    accepted --&gt;|Sí| units["MovableEntity::set_units"]
+    accepted --&gt;|No| stop["Detiene movimiento y limpia acumulador"]
+    units --&gt; position["Actualiza unidades y tile ocupado"]
+    position --&gt; portal["Si cruza de tile: busca y entra al portal"]</div>
+
+<h2>Comandos</h2>
+
+<p><code>CommandHandler</code> mantiene un registro de tipo de solicitud a handler. Los handlers se agrupan por
+    responsabilidad (<code>MovementHandlers</code>, <code>InventoryHandlers</code>, <code>MarketHandlers</code>, etc.) y
+    se registran al construir <code>GameHandlers</code>; así cada feature agrega sus entradas sin ampliar un
+    <code>switch</code> global. El handler identifica la solicitud concreta, toma sus datos (jugador, coordenada, slot,
+    cantidad) y los convierte a tipos del dominio cuando hace falta.
+</p>
+
+<p>Cuando una operación es un comando aislado, el handler crea un <code>ICommand</code> concreto. Su constructor captura
+    el contexto necesario y <code>execute()</code> coordina el caso de uso; por ejemplo,
+    <code>StartMovementCommand</code> aplica el inicio del movimiento y <code>MoveItemCommand</code> solicita el
+    movimiento entre slots. En operaciones con una respuesta específica, el handler puede llamar directamente al
+    servicio de aplicación y usar su resultado para responder. En ambos casos las reglas quedan en servicios y objetos
+    del dominio, no en la selección del handler.
+</p>
+
+<p>Las acciones sobre el mundo tienen dos rutas compuestas. La interacción prueba objetivos en un orden definido:
+    regalo, cama, comerciante, centro comunitario, cofre de mazmorra, cofre colocado, cosecha y ordeño; el primer
+    objetivo reconocido termina la búsqueda. El uso del objeto seleccionado intenta recoger o colocar decoración,
+    atacar, minar y, finalmente, delega en herramientas/semillas de granja o en el uso normal del inventario. Esta
+    prioridad evita que una sola intención modifique varios subsistemas.</p>
+
+<div class="mermaid">flowchart TD
+    A[Solicitud del jugador] --&gt; B[GameLoop procesa la solicitud]
+    B --&gt; C[CommandHandler encuentra el handler registrado]
+    C --&gt; D{Tipo de acción}
+    D --&gt;|Movimiento / slots| E[Handler crea ICommand]
+    D --&gt;|INTERACT| F[Busca el objetivo según prioridad]
+    D --&gt;|USE_ITEM| G[Prueba decoración, combate, minería y granja]
+    D --&gt;|Mercado / Centro / cofres| H[Handler llama al servicio correspondiente]
+    E --&gt; I[Servicio de aplicación]
+    F --&gt; I
+    G --&gt; I
+    H --&gt; I
+    I --&gt; J[Servicio valida y modifica el dominio]
+    J --&gt; K[El caso de uso devuelve un resultado]
+    K --&gt; L[Handler y publisher reflejan el estado actualizado]</div>
+
+<p>El handler actúa como borde de entrada: extrae datos y selecciona el caso de uso, pero no contiene reglas del juego.
+    La aplicación valida y coordina; el dominio protege las transiciones de estado. Luego el handler puede traducir el
+    resultado de una acción puntual, mientras <code>GameStatePublisher</code> recopila cambios persistentes de mundo,
+    inventario y estadísticas.</p>
+
+<div class="mermaid">flowchart TD
+    loop["game_loop.cpp"] --&gt; dispatch["command_handler.cpp"]
+    dispatch --&gt; register["game_handlers.cpp"]
+    register --&gt; inventoryHandler["command_handlers/inventory_handlers.cpp"]
+    register --&gt; marketHandler["command_handlers/market_handlers.cpp"]
+    inventoryHandler --&gt; command["application/command/use_item_cmd.cpp"]
+    command --&gt; farm["application/farming/farm_service.cpp"]
+    farm --&gt; crop["domain/farming/crop.cpp"]
+    farm --&gt; map["domain/world/map/map.cpp"]
+    marketHandler --&gt; market["application/market/market_service.cpp"]
+    market --&gt; vendor["domain/market/vendor.cpp"]
+    market --&gt; player["domain/player/player.cpp"]
+    publisher["state/game_state_publisher.cpp"] --&gt; worldState["state/world_state_builder.cpp"]
+    publisher --&gt; playerState["state/player_state_builder.cpp"]</div>
+
+<h2>Tiempo de juego</h2>
+
+<h3>Representación</h3>
+
+<p><code>GameTime</code> es <code>{day, hour, minute}</code>. El día de juego empieza a las 6:00 y termina a las 2:00
+    del día calendario siguiente. <code>minutes_into_day()</code> lleva el reloj a un rango contiguo de 0 a 1200:</p>
+
+<ul>
+    <li>6:00 → 0</li>
+    <li>23:59 → 1079</li>
+    <li>0:00 → 1080 (las horas menores a 6 se suman a 24)</li>
+    <li>2:00 → 1200</li>
+</ul>
+
+<p>Eso permite que el día cruce la medianoche sin casos especiales: las 0:00–1:59 pertenecen al mismo día de juego que
+    empezó a las 6:00. <code>is_day_ending()</code> es exactamente <code>hour == 2 &amp;&amp; minute == 0</code>.</p>
+
+<h3><code>GameClock</code></h3>
+
+<p><code>GameClock</code> guarda el <code>GameTime</code> actual, una tasa en minutos de juego por segundo real y un
+    acumulador de minutos fraccionarios. El <code>GameLoop</code> le pasa el tiempo real transcurrido desde su última
+    actualización, calculado a partir de los frames transcurridos y la duración objetivo del frame; si el bucle se
+    atrasa, se incluyen los frames perdidos para que el reloj no dependa de la frecuencia con que se ejecutó esa
+    iteración.</p>
+
+<p><code>advance(real_dt)</code>:</p>
+
+<ol>
+    <li>Suma <code>real_dt * rate</code> al acumulador.</li>
+    <li>Extrae los minutos completos con <code>floor(accumulator + epsilon)</code>. Si no hay ninguno, vuelve.</li>
+    <li>Conserva la fracción: <code>accumulator = max(0, accumulator - whole_minutes)</code>.</li>
+    <li>Llama a <code>advance_minutes(whole_minutes)</code>.</li>
+</ol>
+
+<p>El acumulador evita perder progreso por redondeo: a 30 ticks por segundo y velocidad media, cada tick suma ~0.0476
+    minutos de juego, por lo que la mayoría de los ticks no alcanza un minuto entero. El epsilon compensa el error de
+    punto flotante cuando la fracción está prácticamente en el siguiente entero.</p>
+
+<p><code>advance_minutes</code> representa el día como un tramo continuo de 1200 minutos desde las 6:00:</p>
+
+<ul>
+    <li>Calcula los minutos actuales mediante <code>GameTime::minutes_into_day()</code> y limita el avance a los minutos
+        que faltan para llegar a 1200. Por eso un <code>dt</code> grande puede alcanzar el final, pero no avanzar el
+        reloj más allá de las 2:00.</li>
+    <li>Reconstruye hora y minuto desde el tramo: <code>hour = (6 + target / 60) % 24</code>,
+        <code>minute = target % 60</code>. El módulo convierte las horas 24 y 25 en 0 y 1, manteniéndolas dentro del
+        mismo día de juego.
+    </li>
+</ul>
+
+<p><code>jump_to_next_day</code> es una transición aparte de <code>advance_minutes</code>: incrementa el número de día y
+    fija el reloj en 6:00. No reinicia el acumulador fraccionario; la fracción que todavía no completó un minuto se
+    conserva para el siguiente avance.</p>
+
+<h3><code>TimeService</code> y eventos</h3>
+
+<p><code>TimeService</code> envuelve el reloj y una referencia a <code>TimeEvents</code>. <code>update(real_dt)</code>
+    guarda la hora anterior, avanza el reloj y comprueba si llegó al límite de las 2:00. Al cruzarlo, publica
+    <code>DayEnding</code>; <code>DayService</code>, suscripto a ese evento al construirse, procesa el cierre antes de
+    que el reloj salte al día siguiente. Después <code>TimeService</code> llama a <code>sleep_until_next_day</code>, que
+    avanza el día, vuelve a las 6:00 y publica <code>DayChanged</code>.
+</p>
+
+<p>Hay otras dos rutas para dormir y avanzar el día. Si todos los jugadores quedan inconscientes,
+    <code>DayService::update()</code> procesa el cierre y llama a <code>sleep_until_next_day</code>; si todos los
+    jugadores conectados confirmaron que están listos, <code>finish_early_day()</code> hace lo mismo sin esperar a las
+    2:00. En cambio, al llegar naturalmente a las 2:00, el callback de <code>DayEnding</code> procesa el cierre y es
+    <code>TimeService</code> quien realiza el salto. En todos los casos, <code>DayChanged</code> se emite después del
+    salto, para que los suscriptores trabajen sobre el nuevo día.
+</p>
+
+<p><code>GameLoop</code> se suscribe a <code>DayChanged</code>. Su callback actualiza el día del mercado, regenera
+    minerales, enemigos y cofres de mazmorra, limpia los cooldowns de combate, avanza cultivos y producción animal, y
+    guarda el estado de inicio del nuevo día. En paralelo, <code>DayService</code> se ocupa del cierre de los jugadores:
+    colapsa a quienes no durmieron cuando el cierre es forzado, los lleva a sus puntos de reaparición, aplica el
+    descanso correspondiente y reinicia el estado de espera. Así el reloj emite hitos; los servicios de aplicación
+    deciden qué estado del juego cambia en cada hito.</p>
+
+<h3>Configuración de la velocidad</h3>
+
+<p><code>TimeConfig::game_minutes_per_real_second()</code> calcula <code>1200 / (real_minutes_per_day * 60)</code>: el
+    tramo del reloj de 6:00 a 2:00 dura 1200 minutos de juego. El loader elige <code>real_minutes_per_day</code> de
+    <code>[time.day_speeds]</code> usando <code>game.day_speed</code>: slow = 21, medium = 14 y fast = 7 minutos reales.
+    Las tasas resultantes son aproximadamente 0.9524, 1.4286 y 2.8571 minutos de juego por segundo real,
+    respectivamente. En medium, un minuto de juego tarda unos 0.7 segundos reales y el tramo completo de 20 horas dura
+    14 minutos reales; a 30 Hz, un tick ideal representa ~0.0476 minutos de juego.
+</p>
+
+<p>La única variable temporal expuesta en la configuración es la velocidad real del día (<code>time.day_speeds</code>,
+    seleccionada por <code>game.day_speed</code>). El reloj mantiene fijo el horario de 6:00 a 2:00 y sus 1200 minutos
+    de juego; <code>GameClock</code> y <code>GameTime::is_day_ending()</code> aplican esos límites.</p>
+
+<div class="mermaid">flowchart TD
+    loop["GameLoop: actualización"] --&gt; time["TimeService::update"]
+    time --&gt; advance["GameClock::advance"]
+    advance --&gt; ending{"¿Llegó a las 02:00?"}
+    ending --&gt;|No| continues["El día continúa"]
+    ending --&gt;|Sí| dayEnding["Publica DayEnding"]
+    dayEnding --&gt; forcedClose["DayService procesa el cierre forzado"]
+    forcedClose --&gt; sleep
+
+    loop --&gt; dayUpdate["DayService::update"]
+    dayUpdate --&gt; unconscious{"¿Todos están inconscientes?"}
+    unconscious --&gt;|Sí| collapseClose["Procesa el cierre forzado"]
+    collapseClose --&gt; sleep
+    unconscious --&gt;|No| ready{"¿Todos confirmaron que están listos?"}
+    ready --&gt;|Sí| earlyClose["finish_early_day: procesa el cierre"]
+    earlyClose --&gt; sleep
+    ready --&gt;|No| continues
+
+    sleep["TimeService::sleep_until_next_day"]
+    sleep --&gt; clockJump["GameClock::jump_to_next_day&lt;br/&gt;avanza el día y fija 06:00"]
+    clockJump --&gt; dayChanged["Publica DayChanged"]
+    dayChanged --&gt; dayChange["GameLoop::on_day_changed"]
+    dayChange --&gt; farm["application/farming/farm_service.cpp"]
+    dayChange --&gt; animals["application/animal/animal_service.cpp"]
+    dayChange --&gt; dungeon["application/dungeon/dungeon_service.cpp"]
+    dayChange --&gt; combat["application/enemy/combat_service.cpp"]
+    farm --&gt; crop["domain/farming/crop.cpp"]
+    animals --&gt; animal["domain/animal/animal.cpp"]
+    forcedClose --&gt; player["domain/player/player.cpp"]
+    collapseClose --&gt; player
+    earlyClose --&gt; player</div>
+
+<h2>Minería</h2>
+
+<p>La generación de nodos y la extracción están en <code>MiningService</code>; el estado por tile (mineral y golpes
+    restantes) pertenece a <code>Map</code>. Para generar, el servicio combina el nivel de caverna, los pesos y límites
+    de <code>GameConfig</code> con las zonas válidas del mapa y el <code>ItemRegistry</code>. Descarta tiles ocupados o
+    no habilitados, calcula cuántos nodos ubicar y crea cada nodo con su cantidad de golpes.</p>
+
+<p>En una extracción, <code>use_selected_tool</code> primero identifica al jugador y verifica que el item seleccionado
+    sea una herramienta de tipo pico. Luego resuelve el click al mapa y tile objetivo dentro del radio permitido, y
+    consulta el nodo. Si el golpe lo agotaría, precomprueba que el item exista y haya capacidad en el inventario; sólo
+    después cobra energía y pide a <code>Map</code> aplicar el golpe. Al agotarse, calcula la posibilidad de rotura; si
+    el nodo no se rompe, deposita una unidad, y luego evalúa el posible evento de manada. El resultado diferencia acción
+    reconocida, éxito, agotamiento, rotura y evento secundario, de modo que la capa que llamó al servicio sabe si debe
+    continuar probando otros usos del item.</p>
+
+<div class="mermaid">flowchart TD
+    handler["command_handlers/inventory_handlers.cpp"] --&gt; mining["application/mining/mining_service.cpp"]
+    mining --&gt; player["domain/player/player.cpp"]
+    mining --&gt; map["domain/world/map/map.cpp"]
+    map --&gt; node["domain/mining/mineral_node.h"]
+    mining --&gt; items["application/item/item_registry.cpp"]
+    mining --&gt; inventory["domain/inventory/inventory.cpp"]
+    dungeon["application/dungeon/dungeon_service.cpp"] --&gt; mining</div>
+
+<h2>Enemigos</h2>
+
+<h3>Aparición y políticas por tipo</h3>
+
+<p><code>GameServices</code> crea un <code>EnemyService</code> con jugadores, mundo y <code>GameConfig</code>. Durante
+    la composición, <code>EnemyService</code> crea una política por tipo y las indexa por <code>EnemyKind</code>.
+    <code>StatsEnemyBehavior</code> comparte reglas comunes: lee estadísticas iniciales, nivel mínimo, peso de aparición
+    y recompensas probabilísticas. Las clases concretas sobrescriben sólo las diferencias, mediante
+    <code>IEnemyBehavior</code>; por eso el algoritmo de aparición no necesita ramas específicas para cada enemigo.
+</p>
+
+<p><code>DungeonService::spawn_initial()</code> solicita la primera generación al iniciar la partida;
+    <code>advance_day()</code> repite la generación al comenzar cada nuevo día. Ambos delegan en
+    <code>EnemyService::spawn_enemies()</code>, que limpia las instancias de enemigos y estado de movimiento anteriores,
+    y pasa el trabajo a <code>EnemySpawnService</code>. Este recorre mapas de caverna y, por cada grupo configurado,
+    arma las opciones elegibles: el comportamiento debe poder liderar grupos, tener peso positivo y aceptar el nivel de
+    caverna y las restricciones de unicidad. Luego elige una opción con una distribución ponderada por
+    <code>spawn_weight</code>.
+</p>
+
+<p>El comportamiento elegido entrega la composición del grupo. El esqueleto retorna un integrante; el orco sortea la
+    cantidad entre sus mínimos y máximos; la vampira genera una pareja fija y vincula los IDs de ambos miembros. El
+    spawn busca tiles libres marcados como <code>spawn_zone</code>, excluye áreas ocupadas por jugadores y enemigos, y
+    crea cada entidad usando sus estadísticas iniciales. Si una política exige grupo completo y no hay suficientes
+    ubicaciones, no genera un grupo parcial. Las instancias conservan su propio estado mutable (vida, dirección,
+    posición, daño y temporizadores) en <code>Enemy</code>.</p>
+
+<div class="mermaid">flowchart TD
+    initial["game_loop.cpp: spawn_initial_dungeon"] --&gt; dungeon["application/dungeon/dungeon_service.cpp"]
+    daily["game_loop.cpp: on_day_changed"] --&gt; dungeon
+    dungeon --&gt; service["application/enemy/enemy_service.cpp: spawn_enemies"]
+    service --&gt; spawn["application/enemy/enemy_spawn_service.cpp"]
+    service --&gt; behavior["IEnemyBehavior + políticas concretas"]
+    behavior --&gt; config["GameConfig: elegibilidad, peso y stats"]
+    spawn --&gt; candidates["PositionSearch + tiles spawn_zone"]
+    candidates --&gt; occupied["PlayerManager + enemigos existentes"]
+    spawn --&gt; entity["domain/enemy/enemy.cpp: instancias y estado"]
+    behavior --&gt; link["link_group: partner_id"]
+    link --&gt; entity</div>
+
+<h3>Movimiento y seguimiento de jugadores</h3>
+
+<p>En cada frame, <code>GameLoop</code> llama primero a <code>EnemyService::update(dt)</code>. Para cada enemigo, el
+    servicio actualiza sus temporizadores mediante <code>Enemy::tick</code>: los enemigos muertos esperan su reanimación
+    y, si un jugador ocupa el área de reaparición, el contador se pausa hasta que quede libre. Al revivir, se descarta
+    el acumulador de movimiento pendiente para que no avance de golpe.</p>
+
+<p>Para enemigos activos, <code>NearestPlayerService</code> busca al jugador accionable más cercano en el mismo mapa y
+    dentro de <code>aggro_radius</code>; la distancia se calcula en unidades y se convierte a tiles. El movimiento se
+    acumula según el tiempo transcurrido, la velocidad configurada y el multiplicador particular del enemigo. Al
+    principio de cada tile, si encontró objetivo ordena direcciones candidatas hacia el jugador (primero el eje de mayor
+    separación, luego alternativas para rodear obstáculos); si no encontró a nadie dentro del radio, elige una dirección
+    aleatoria. <code>World::can_occupy</code> valida cada paso contra colisiones. Si un obstáculo dinámico bloquea a un
+    enemigo a mitad de tile, puede retroceder al inicio para volver a elegir dirección en la siguiente actualización.
+</p>
+
+<p>Cuando el objetivo ya está dentro de <code>attack_radius</code>, el movimiento se detiene. El acercamiento y el golpe
+    son responsabilidades distintas: <code>EnemyService</code> mueve y frena al enemigo;
+    <code>CombatService::update(dt)</code>, que <code>GameLoop</code> ejecuta después, decide si puede atacar según su
+    cooldown.
+</p>
+
+<div class="mermaid">flowchart TD
+    loop["game_loop.cpp: update del frame"] --&gt; service["application/enemy/enemy_service.cpp: update"]
+    service --&gt; tick["domain/enemy/enemy.cpp: tick y timers"]
+    service --&gt; target["application/enemy/nearest_player_service.cpp"]
+    target --&gt; players["PlayerManager: jugador accionable, mismo mapa y aggro_radius"]
+    target --&gt; move["EnemyService: acumula velocidad y elige dirección"]
+    move --&gt; world["domain/world/world.cpp: can_occupy"]
+    world --&gt; entity["domain/enemy/enemy.cpp: posición y dirección"]
+    service --&gt;|en rango de ataque| combat["application/enemy/combat_service.cpp: update"]</div>
+
+<h3>Ataques y efectos de muerte</h3>
+
+<p>Para el ataque del jugador, <code>InventoryHandlers</code> prueba el uso seleccionado.
+    <code>CombatService::player_attack</code> reconoce una espada, resuelve el mapa y el enemigo vivo más cercano al
+    click que esté dentro del radio de interacción y del radio de ataque, y sólo entonces consume energía. Antes de
+    aplicar el golpe captura un <code>EnemyDefeat</code> con el atacante, tipo de enemigo, nivel de caverna e IDs de
+    pareja/grupo; ese snapshot es necesario porque una entidad derrotada puede cambiar de estado al resolverse el daño.
+</p>
+
+<p>El daño y la muerte se aplican en <code>EnemyService::damage_enemy</code>, que consulta la política del tipo.
+    <code>Enemy::take_damage</code> reduce la vida y marca la entidad muerta cuando llega a cero; el comportamiento
+    construye un <code>DeathResolution</code> con los efectos configurados. <code>EnemyService</code> aplica la muerte y
+    sus efectos (el esqueleto programa su reanimación; la muerte de un vampiro solicita frenesí de la pareja y el efecto
+    de sangre), y devuelve la recompensa en el resultado. <code>CombatService</code> acredita ese oro al jugador y, si
+    el enemigo murió, notifica a los listeners con el snapshot <code>EnemyDefeat</code>.
+</p>
+
+<p>El efecto de sangre se dispara cuando muere un vampiro cerca de un jugador gravemente herido o cuando un jugador
+    entra por primera vez en ese estado (por debajo de la fracción de vida configurada). <code>EnemyService</code> busca
+    vampiros muertos elegibles dentro del radio de sangre y programa su reanimación. El seguimiento de jugadores heridos
+    evita volver a disparar el efecto en cada frame mientras sigan heridos; al recuperarse, se quitan de ese registro.
+</p>
+
+<div class="mermaid">flowchart TD
+    playerHandler["command_handlers/inventory_handlers.cpp"] --&gt; combat["application/enemy/combat_service.cpp:
+    player_attack"]
+    combat --&gt; validate["arma, objetivo, mapa, rango y energía"]
+    validate --&gt; snapshot["EnemyDefeat capturado antes del daño"]
+    snapshot --&gt; damage["application/enemy/enemy_service.cpp: damage_enemy"]
+    damage --&gt; entity["domain/enemy/enemy.cpp: take_damage y die"]
+    damage --&gt; policy["IEnemyBehavior: death_effect"]
+    policy --&gt; entity
+    combat --&gt; listener["ICombatEventListener: sólo si murió"]
+    listener --&gt; community["CommunityCenterService -&gt; CommunityCenter"]
+    loop["game_loop.cpp: registro de daño recibido"] --&gt; service["EnemyService: update_wounded_players"]
+    service --&gt; blood["EnemyService: trigger_blood"]
+    blood --&gt; entity</div>
+
+<p>Los ataques de los enemigos siguen otro recorrido. <code>CombatService::update(dt)</code> busca para cada enemigo
+    vivo y con daño al jugador más cercano dentro de <code>attack_radius</code>, reduce el cooldown existente y ataca
+    cuando éste llega a cero. Emite un <code>EnemyAttackEvent</code>; <code>GameLoop</code> registra el daño recibido en
+    <code>CommunityCenterService</code> para invalidar el seguimiento de salas sin daño. Así la muerte provocada por el
+    jugador y el daño recibido por el jugador alimentan flujos distintos.
+</p>
+
+<h3>Eventos para el Centro Comunitario</h3>
+
+<p>Al producirse una muerte, <code>CombatService</code> notifica a los listeners registrados con el snapshot
+    <code>EnemyDefeat</code>. <code>GameServices</code> registra a <code>CommunityCenterService</code> como
+    <code>ICombatEventListener</code>; el centro interpreta los campos para los requisitos de niveles consecutivos y
+    parejas. En el requisito de grupo, <code>CommunityCenter</code> acumula enemigos distintos por
+    <code>EnemyGroupId</code>.
+</p>
+
+<p><code>EnemySpawnService::spawn_group()</code> asigna un único ID a todos los integrantes generados juntos, lo que
+    permite que las derrotas de varios orcos del mismo grupo contribuyan al objetivo.</p>
+
+<p>La condición de supervivencia se registra por separado: <code>GameLoop::observe_community_rooms()</code> comunica el
+    mapa actual, si hay una calavera viva en él y si el jugador sigue consciente; los eventos de daño de
+    <code>CombatService::update()</code> se registran aparte. El centro decide si la visita satisface el requisito
+    cuando cambia el contexto de la sala.
+</p>
+
+<div class="mermaid">flowchart LR
+    combat["CombatService: EnemyDefeat"] --&gt; listener["ICombatEventListener"]
+    listener --&gt; service["CommunityCenterService"]
+    service --&gt; domain["CommunityCenter::record_enemy_defeat"]
+    domain --&gt; consecutive["niveles consecutivos por jugador"]
+    domain --&gt; pair["IDs de pareja derrotados"]
+    domain --&gt; group["muertes agrupadas por EnemyGroupId"]
+    loop["GameLoop: observe_community_rooms"] --&gt; service
+    attack["CombatService: EnemyAttackEvent"] --&gt; loop
+    loop --&gt;|daño al jugador| service</div>
+
+<h2>Cultivos</h2>
+
+<p><code>CropRegistry</code> indexa definiciones por ID y por semilla. Cada <code>Crop</code> en el mapa conserva su
+    progreso particular: días de crecimiento del ciclo, riegos de hoy, días regados completamente, días listo, cosecha
+    hecha y si está en rebrote. El objeto de dominio es quien implementa <code>water</code>, <code>advance_day</code>,
+    <code>is_ready</code> y <code>harvest</code>; <code>FarmService</code> resuelve jugador/tile/mapa, herramienta,
+    catálogo e inventario para coordinar esas transiciones.
+</p>
+
+<p>El cierre del día descarta el contador de riegos y sólo suma crecimiento según la regla de la definición. La cosecha
+    se divide en previsualización y confirmación: <code>preview_harvest(luck)</code> calcula producto, cantidad y
+    calidad sin mutar el cultivo; el servicio verifica que el item exista y que quepa la pila completa. Recién entonces
+    <code>Map::harvest</code> cambia la instancia (la marca cosechada o reinicia su ciclo para rebrote) y el producto se
+    agrega al inventario. Este orden evita que un inventario lleno consuma una cosecha. El mismo <code>luck</code> se
+    usa para la vista previa y la mutación final, para que ambos resultados coincidan.
+</p>
+
+<div class="mermaid">flowchart TD
+    harvestHandler["command_handlers/interaction_handlers.cpp"] --&gt; farm["application/farming/farm_service.cpp"]
+    useHandler["command_handlers/inventory_handlers.cpp"] --&gt; farm
+    dayLoop["game_loop.cpp: on_day_changed"] --&gt; farm
+    farm --&gt; registry["application/farming/crop_registry.cpp"]
+    farm --&gt; map["domain/world/map/map.cpp"]
+    map --&gt; crop["domain/farming/crop.cpp"]
+    farm --&gt; items["application/item/item_registry.cpp"]
+    farm --&gt; inventory["domain/inventory/inventory.cpp"]</div>
+
+<h2>Animales</h2>
+
+<p><code>Animal</code> concentra la máquina de estados de producción: días desde la última producción y cantidad
+    pendiente. <code>advance_day</code> incrementa el contador hasta el umbral; al alcanzarlo, crea un producto
+    pendiente y reinicia el contador. Si la definición no acumula, no genera más mientras haya uno sin recoger; si
+    acumula, puede seguir produciendo. <code>AnimalService</code> administra el conjunto de instancias, aplica límites
+    por especie y busca tiles libres para agregar/restaurar animales; asigna una posición y la quita de la lista de
+    candidatos para no repetirla.</p>
+
+<p>La recolección calcula cuánto cabe en el inventario con la definición del producto antes de consumir los pendientes.
+    <code>Animal::milk(cantidad)</code> reduce únicamente lo recogido; lo que no entró permanece para más tarde. Este
+    contrato evita que las reglas de producción dependan de un jugador específico y permite que distintos casos de uso
+    (interacción, comandos de cuidado o recompensa) llamen al mismo servicio.
+</p>
+
+<div class="mermaid">flowchart TD
+    interaction["command_handlers/interaction_handlers.cpp"] --&gt; service["application/animal/animal_service.cpp"]
+    dayLoop["game_loop.cpp: on_day_changed"] --&gt; service
+    reward["application/community/community_center_service.cpp"] --&gt; service
+    service --&gt; animal["domain/animal/animal.cpp"]
+    service --&gt; registry["application/item/item_registry.cpp"]
+    service --&gt; inventory["domain/inventory/inventory.cpp"]</div>
+
+<h2>Decoración</h2>
+
+<p><code>DecorationService</code> convierte el item del catálogo en un <code>Placeable</code> concreto, lo registra en
+    <code>Map</code> y agrega una celda no caminable. Antes de hacerlo resuelve jugador, slot, categoría, tipo de mapa,
+    límites y ocupación. La confirmación consume el item después de registrar el placeable; si falla el descuento,
+    elimina tanto el objeto como la celda para restaurar el estado inicial. <code>Map</code> mantiene los placeables y
+    una revisión del layout, de modo que el publisher puede detectar cuándo necesita reconstruirlo.
+</p>
+
+<p>La recolección sigue el orden transaccional inverso. Primero valida destino y slot vacío; después toma una copia de
+    los slots y del flag de cambio del inventario. Si el objeto es un cofre, intenta agregar cada stack del contenido y
+    luego el cofre mismo. Si algún stack no cabe, restaura exactamente la copia y el flag: el mapa todavía no fue
+    tocado. Sólo cuando todo cabe retira el placeable y libera su celda.</p>
+
+<div class="mermaid">flowchart TD
+    handler["command_handlers/inventory_handlers.cpp"] --&gt; service["application/decoration/decoration_service.cpp"]
+    service --&gt; item["application/item/item_registry.cpp"]
+    service --&gt; placeable["domain/decoration/placeable.cpp"]
+    service --&gt; map["domain/world/map/map.cpp"]
+    service --&gt; inventory["domain/inventory/inventory.cpp"]</div>
+
+<h3>Cofres y transferencia entre inventarios</h3>
+
+<p>Un cofre común es un <code>Placeable</code> que implementa <code>IContainer</code>; <code>CommonChestService</code>
+    guarda qué <code>PlaceableId</code> tiene abierto cada jugador, pero la carga está en el propio <code>Chest</code>.
+    Al abrir/cerrar, el servicio resuelve el cofre por mapa/coordenada y valida distancia. Antes de transferir vuelve a
+    resolver el cofre abierto, comprueba que siga existiendo y esté al alcance, valida lado y rangos de ambos slots, y
+    rechaza el origen vacío.</p>
+
+<p>Luego hay dos formas de mover. Si la cantidad es cero, se usa <code>Inventory::move_to</code>: mueve el stack entero
+    a un slot vacío, combina stacks compatibles respetando calidad y máximo, o intercambia stacks incompatibles. Si la
+    cantidad es positiva, <code>InventoryService::transfer_between</code> captura ID, calidad y límite del stack, retira
+    hasta la cantidad pedida y agrega al destino; si queda remanente, lo devuelve al origen. De esa manera el caso de
+    uso comparte las reglas de inventario entre cofre y jugador sin duplicar apilado, calidad ni límites. Si el jugador
+    se aleja o el cofre deja de existir, <code>prune_stale</code> elimina la asociación abierta.</p>
+
+<p>Los cofres de mazmorra no implementan <code>IContainer</code>: son entidades de recompensa con estado abierto/cerrado
+    y cantidad de oro. Se mantienen en <code>DungeonChestService</code>, aparte de los muebles colocables, y abrir uno
+    es una transición idempotente: sólo la primera apertura acredita el oro.</p>
+
+<div class="mermaid">flowchart TD
+    interaction["command_handlers/interaction_handlers.cpp"] --&gt;
+    common["application/decoration/common_chest_service.cpp"]
+    interaction --&gt; dungeon["application/dungeon/dungeon_chest_service.cpp"]
+    containerHandler["command_handlers/container_handlers.cpp"] --&gt; common
+    common --&gt; chest["domain/decoration/chest.cpp"]
+    common --&gt; inventoryService["application/inventory/inventory_service.cpp"]
+    inventoryService --&gt; inventory["domain/inventory/inventory.cpp"]
+    dungeon --&gt; player["domain/player/player.cpp"]
+    dungeon --&gt; map["domain/world/map/map.cpp"]</div>
+
+<h2>Mercado</h2>
+
+<p><code>MarketService</code> separa la definición del vendedor, el catálogo del día, las tablas de precio y la
+    ejecución de la operación. La conversación guarda el ID del vendedor asociado al jugador; después cada compra/venta
+    vuelve a validar el jugador, el vendedor y su proximidad, así que recordar una conversación no equivale a autorizar
+    una transacción.</p>
+
+<p>La compra comprueba cantidad, producto, disponibilidad del vendedor, precio y oro. Para un item normal también
+    calcula espacio para toda la cantidad antes de agregar; cobra sólo después de confirmar el agregado. Un animal usa
+    otra ruta porque se registra en <code>AnimalService</code>, no como stack. La venta resuelve el stack por ID y
+    calidad, confirma cantidad, categoría vendible, aceptación del vendedor y precio; retira primero el producto y luego
+    acredita el oro. Ambos caminos devuelven <code>TradeResult</code>/<code>TradeStatus</code> para que la capa de
+    entrada pueda presentar éxito o una causa concreta sin implementar reglas comerciales.</p>
+
+<p>Los precios base se seleccionan por categoría del item y se ajustan mediante <code>QualityUtils</code>; los bonos
+    temporales se programan para el próximo día a través de <code>IMarketBonusReceiver</code>.
+    <code>CommunityCenterService</code> depende de esa interfaz en vez de incluir o conocer <code>MarketService</code>;
+    durante la composición, <code>GameServices</code> conecta el receptor.
+</p>
+
+<div class="mermaid">flowchart TD
+    handler["command_handlers/market_handlers.cpp"] --&gt; market["application/market/market_service.cpp"]
+    market --&gt; vendor["domain/market/vendor.cpp"]
+    market --&gt; item["domain/item/item.h"]
+    market --&gt; inventory["domain/inventory/inventory.cpp"]
+    market --&gt; player["domain/player/player.cpp"]
+    market --&gt; animals["application/animal/animal_service.cpp"]
+    community["application/community/community_center_service.cpp"] --&gt;
+    receiver["application/community/i_market_bonus_receiver.h"]
+    receiver -. implemented by .-&gt; market</div>
+
+<h2>Centro Comunitario</h2>
+
+<p><code>CommunityCenter</code> mantiene por índice el progreso, completitud y reclamo de cada requisito/set. Las
+    definiciones vienen de datos, mientras el estado de runtime se inicializa aparte y se puede restaurar.
+    <code>add_progress</code> limita el incremento al faltante y sólo admite requisitos acumulativos de objetos/oro;
+    <code>refresh_set</code> deriva la completitud general a partir de sus requisitos.
+    <code>CommunityCenterService</code> valida la identidad y solicitud, coordina retiros de inventario/oro, actualiza
+    el centro y aplica la recompensa al reclamar un set completo que aún no estaba reclamado.
+</p>
+
+<p>Las reglas no acumulativas se conectan como observadores de eventos del dominio: derrota de enemigo y daño del
+    jugador se registran en el centro; la observación de entrada/salida de mapa mantiene el contexto de la visita a una
+    sala. Este diseño permite que los casos de combate y movimiento informen hechos, y que sólo el centro interprete si
+    esos hechos satisfacen un requisito.</p>
+
+<h3>Set de cultivos y de metales</h3>
+
+<p>Ambos son requisitos acumulativos de tipo <code>Item</code>. Comparten el mismo flujo: localizar el requisito
+    definido, verificar que el set no esté reclamado y que el objetivo no esté completo, revisar calidad cuando
+    corresponda, calcular <code>min(solicitado, faltante, disponible)</code>, retirar esa cantidad y sumar progreso. Los
+    distintos objetivos no requieren condicionales nuevos en el servicio; cambian los datos declarados.</p>
+
+<div class="mermaid">flowchart TD
+    handler["command_handlers/community_center_handlers.cpp"] --&gt;
+    service["application/community/community_center_service.cpp"]
+    service --&gt; center["domain/community/community_center.cpp"]
+    service --&gt; set["domain/community/community_set.h"]
+    service --&gt; inventory["domain/inventory/inventory.cpp"]</div>
+
+<h3>Set de productor animales</h3>
+
+<p>La recompensa es un dato de tipo <code>Animals</code>. Al reclamarla, <code>CommunityCenterService</code> delega el
+    alta en <code>AnimalService</code>, que aplica definiciones, capacidad y ubicaciones disponibles. Si el servicio
+    devuelve una cantidad rechazada y la recompensa permite fallback, el centro convierte sólo esa diferencia a oro. La
+    recompensa reutiliza el mismo límite que una compra del mercado, sin implementar una segunda colección de animales.
+</p>
+
+<div class="mermaid">flowchart TD
+    handler["command_handlers/community_center_handlers.cpp"] --&gt;
+    service["application/community/community_center_service.cpp"]
+    service --&gt; animals["application/animal/animal_service.cpp"]
+    animals --&gt; registry["application/animal/animal_registry.cpp"]
+    animals --&gt; animal["domain/animal/animal.cpp"]
+    service --&gt; player["domain/player/player.cpp"]</div>
+
+<h3>Set de pelea</h3>
+
+<p><code>EnemyDefeat</code> lleva el ID del atacante, el tipo, <code>EnemyGroupId</code>, el ID de pareja y el nivel de
+    caverna; <code>CombatService</code> captura estos valores antes de que la resolución de muerte altere al enemigo. Al
+    notificar, <code>CommunityCenter</code> aplica la condición configurada: guarda niveles derrotados por jugador y
+    calcula la mayor racha consecutiva; para pareja conserva los IDs muertos y cuenta una pareja cuando ambos IDs
+    asociados aparecen; para grupos cuenta enemigos distintos bajo el mismo <code>EnemyGroupId</code> y conserva el
+    mejor conteo.</p>
+
+<p>La condición de supervivencia no nace de una muerte. El bucle mantiene por jugador el mapa visitado, si observó una
+    calavera y si recibió daño. Al salir del mapa, el centro acredita el avance sólo cuando se habían cumplido esas
+    condiciones; luego inicializa el seguimiento de la nueva sala. La composición registra una sola conexión
+    <code>CombatService → ICombatEventListener → CommunityCenterService</code>, así el combate no necesita una
+    referencia directa a bundles ni una llamada específica por cada set.
+</p>
+
+<div class="mermaid">flowchart TD
+    attackHandler["command_handlers/inventory_handlers.cpp"] --&gt; combat["application/enemy/combat_service.cpp"]
+    combat --&gt; enemies["application/enemy/enemy_service.cpp"]
+    combat --&gt; listener["application/enemy/i_combat_event_listener.h"]
+    listener --&gt; communityService["application/community/community_center_service.cpp"]
+    loop["infrastructure/game/game_loop.cpp"] --&gt; communityService
+    communityService --&gt; center["domain/community/community_center.cpp"]</div>
+
+<h3>Set de dinero y aplicación de recompensas</h3>
+
+<p>La donación de oro usa el mismo acumulador que un requisito de ítem, con <code>amount</code> como objetivo y el oro
+    actual como límite de disponibilidad. La recompensa de mercado se ilustra como: <code>CommunityCenterService</code>
+    llama a <code>IMarketBonusReceiver</code>, y <code>MarketService</code> conserva el bono programado hasta el día
+    indicado. Otras recompensas se resuelven con colaboradores dedicados para inventarios, stats y animales; el
+    <code>RewardKind</code> decide qué datos de <code>Reward</code> aplicar.
+</p>
+
+<div class="mermaid">flowchart TD
+    handler["command_handlers/community_center_handlers.cpp"] --&gt;
+    service["application/community/community_center_service.cpp"]
+    service --&gt; center["domain/community/community_center.cpp"]
+    service --&gt; player["domain/player/player.cpp"]
+    service --&gt; inventory["domain/inventory/inventory.cpp"]
+    service --&gt; animalService["application/animal/animal_service.cpp"]
+    service --&gt; bonusPort["application/community/i_market_bonus_receiver.h"]
+    bonusPort -. implemented by .-&gt; market["application/market/market_service.cpp"]</div>
+
+<h2>Regalos entre jugadores</h2>
+
+<p>El regalo se inicia desde la interacción con otro jugador, no desde una transferencia inmediata del inventario.
+    <code>InteractionHandlers</code> busca un jugador distinto del que interactúa, en el mismo mapa, en la coordenada
+    seleccionada y dentro del radio de interacción. Si lo encuentra, toma el objeto seleccionado por el oferente:
+    <code>InventoryService::is_giftable()</code> consulta su definición en <code>ItemRegistry</code>, y
+    <code>Item::is_giftable()</code> permite objetos que no sean herramientas ni la cama. Si no hay objeto seleccionado,
+    la interacción se consume sin crear una oferta; si no es regalable, se informa al oferente y no se crea.
+</p>
+
+<p><code>GiftService</code> mantiene cada oferta pendiente como datos temporales: identificador, oferente, destinatario,
+    slot del inventario e ID del objeto. Crear la oferta no descuenta ni reserva el objeto; el destinatario decide antes
+    de que ocurra cualquier cambio en los inventarios. Al rechazar, se elimina la oferta y se informa al oferente. Al
+    aceptar, <code>InventoryService::transfer_item()</code> intenta pasar una unidad desde el slot guardado. La
+    transferencia preserva la calidad, respeta la capacidad y los límites de apilado del inventario receptor, y devuelve
+    al origen cualquier parte que no pudo agregar. Si no se transfirió nada, el oferente recibe un aviso; si tuvo éxito,
+    ambos jugadores reciben la confirmación.</p>
+
+<p>Las ofertas también se limpian cuando un jugador se desconecta: si era oferente, se eliminan sus ofertas y se
+    notifica a los destinatarios; si era destinatario, se eliminan las ofertas dirigidas a él.</p>
+
+<div class="mermaid">flowchart TD
+    interact["InteractionHandlers::handle_interact()"] --&gt; gift["InteractionHandlers::try_gift()"]
+    gift --&gt; proximity{"Otro jugador en el mapa,&lt;br/&gt;coordenada y radio válidos"}
+    proximity --&gt;|no| other["Continúa con otras interacciones"]
+    proximity --&gt;|sí| selected["Player::get_selected_item()"]
+    selected --&gt; eligibility["InventoryService::is_giftable()"]
+    eligibility --&gt; item["Item::is_giftable()"]
+    item --&gt;|no| rejectItem["No crea oferta"]
+    item --&gt;|sí| offer["GiftService::create_offer()"]
+    offer --&gt; response["InteractionHandlers::handle_gift_response()"]
+    response --&gt; take["GiftService::take_offer()"]
+    take --&gt; decision{"Acepta"}
+    decision --&gt;|no| remove["Oferta eliminada;&lt;br/&gt;avisa al oferente"]
+    decision --&gt;|sí| transfer["InventoryService::transfer_item()"]
+    transfer --&gt; inventory["Inventarios de ambos jugadores"]
+    disconnect["GameLoop::on_player_disconnected()"] --&gt; cancel["InteractionHandlers::cancel_offers_by()"]
+    cancel --&gt; cleanup["GiftService::cancel_by_player()"]
+    cleanup --&gt; notify["Notifica a destinatarios&lt;br/&gt;si se desconecta el oferente"]</div>
