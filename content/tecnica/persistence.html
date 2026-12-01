@@ -1,0 +1,5 @@
+<p class="lead">Guardado y carga de las partidas.</p>
+
+<p>Cada partida se guarda automáticamente al finalizar el día. Para persistir los datos, se guarda un archivo TOML por partida, reescrito en cada guardado. Para que el guardado sea seguro, los datos se escriben primero en un archivo temporal que luego se renombra. De este modo, si ocurre un problema en proceso de guardado, el archivo de persistencia no queda inconcluso y se conserva el del día anterior.</p>
+<p>El <code>GameLoop</code> de la partida es quien llama a la función encargada de guardar la partida. Al iniciar el servidor se lee solo lo básico de cada partida persistida (para poder generar el listado de partidas en caso de que se conecte un jugador ya existente). La partida completa se reconstruye recién cuando alguien la retoma.</p>
+<p>Cada archivo TOML guarda solo lo que cambia mientras se juega y no se puede volver a calcular (customización, cambios de inventario, estadísticas). Datos como el mapa y los precios, entre otros, salen de los archivos del mundo y de la configuración.</p>
