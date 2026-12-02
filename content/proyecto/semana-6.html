@@ -7,8 +7,23 @@
     incorporaron las trampas en mazmorras, activadas por tiempo y con aplicación de daño al jugador. Se agregó el
     sistema de regalos entre jugadores, con envío, aceptación o rechazo y transferencia del ítem. Finalmente, se cerró
     la lógica de los cofres y se incorporaron los sonidos in-game.</li>
-  <li><strong>Lourdes Verónica Lier:</strong> se eliminaron las colisiones del serializador del editor. En el lobby, se
-    incorporaron opciones de customización y el listado de partidas.</li>
-  <li><strong>Melina Canal:</strong> se implementó la comunicación del centro comunitario: donación de ítems y de oro, reclamo de recompensas y envío del progreso de cada set a todos los jugadores. Se agregó la elección del mundo al crear una partida y la carga de los mapas al levantar el servidor. Se definieron los mensajes y/o DTOs de animales, cofres abandonados de mazmorras, trampas, estado de los enemigos (si se mueven o atacan) y regalos entre jugadores, con su oferta, respuesta y cancelación. Además, se agregó la confirmación para irse a dormir y el fin del día cuando todos los jugadores dan el Ok. Se implementó la persistencia: cada partida se guarda automáticamente en un archivo TOML al terminar el día, con los jugadores, la tierra labrada y los cultivos, las decoraciones y el contenido de los cofres, los animales y el progreso del centro comunitario, y se reconstruye al retomarla.</li>
-  <li><strong>Sofía Alvarado Mudir:</strong></li>
+  <li><strong>Lourdes Verónica Lier:</strong> se eliminaron las colisiones del serializador del editor y se agregó la
+    funcionalidad de agregar o eliminar filas y columnas. En el lobby, se incorporaron opciones de customización y el
+    listado de partidas.</li>
+  <li><strong>Melina Canal:</strong> se implementó la comunicación del centro comunitario: donación de ítems y de oro,
+    reclamo de recompensas y envío del progreso de cada set a todos los jugadores. Se agregó la elección del mundo al
+    crear una partida y la carga de los mapas al levantar el servidor. Se definieron los mensajes y/o DTOs de animales,
+    cofres abandonados de mazmorras, trampas, estado de los enemigos (si se mueven o atacan) y regalos entre jugadores,
+    con su oferta, respuesta y cancelación. Además, se agregó la confirmación para irse a dormir y el fin del día cuando
+    todos los jugadores dan el Ok. Se implementó la persistencia: cada partida se guarda automáticamente en un archivo
+    TOML al terminar el día, con los jugadores, la tierra labrada y los cultivos, las decoraciones y el contenido de los
+    cofres, los animales y el progreso del centro comunitario, y se reconstruye al retomarla.</li>
+  <li><strong>Sofía Alvarado Mudir:</strong> Se completó la personalización del personaje desde el lobby (catálogo de
+    ropa) y su renderizado dentro del juego, y se rehízo el menú principal del lobby con el estilo del HUD. Se agregaron
+    las animaciones de herramientas y espada, el catálogo de enemigos, la vista de animales y los indicadores sobre
+    cultivos y productos (calidad, riego, cosecha). Además, se hizo un refactor importante de la vista:
+    <code>GameWindow</code> concentra las dependencias de SDL, <code>Canvas</code> centraliza el dibujado con precarga
+    de
+    texturas y fuentes, y la escena se dividió en <code>WorldLayer</code> (mundo) y <code>HudLayer</code> (pantalla).
+  </li>
 </ul>

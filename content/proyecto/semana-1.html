@@ -9,7 +9,13 @@
   </li>
   <li><strong>Lourdes Verónica Lier:</strong> Se realizó la implementación inicial del mapa, la vista del mapa, la
     ventana del editor y el mundo del juego mediante Qt.</li>
-  <li><strong>Melina Canal:</strong> se diseñó e implementó el protocolo binario de comunicación entre cliente y servidor. Cada mensaje comienza con un opcode de un byte seguido de sus datos. Cada mensaje es una clase que sabe serializarse en un buffer y deserializarse desde el socket. Del lado receptor, un diccionario asocia cada opcode con la función que lo lee. Además, se implementó la concurrencia del cliente y del servidor según el modelo de la cátedra: un hilo aceptador de conexiones, un hilo receptor y uno emisor por cliente, colas bloqueantes para comunicarlos con el game loop y un monitor de clientes para enviar mensajes a uno o a todos los jugadores de la partida. La concurrencia inicial se planteó para soportar una única partida.</li>
+  <li><strong>Melina Canal:</strong> se diseñó e implementó el protocolo binario de comunicación entre cliente y
+    servidor. Cada mensaje comienza con un opcode de un byte seguido de sus datos. Cada mensaje es una clase que sabe
+    serializarse en un buffer y deserializarse desde el socket. Del lado receptor, un diccionario asocia cada opcode con
+    la función que lo lee. Además, se implementó la concurrencia del cliente y del servidor según el modelo de la
+    cátedra: un hilo aceptador de conexiones, un hilo receptor y uno emisor por cliente, colas bloqueantes para
+    comunicarlos con el game loop y un monitor de clientes para enviar mensajes a uno o a todos los jugadores de la
+    partida. La concurrencia inicial se planteó para soportar una única partida.</li>
   <li><strong>Sofía Alvarado Mudir:</strong> implementación de la ventana gráfica mediante <code>SDL2pp</code>,
     incorporando el bucle principal para el procesamiento y la gestión de eventos. Se desarrolló la animación del
     personaje y se implementaron los controladores de movimiento.</li>
