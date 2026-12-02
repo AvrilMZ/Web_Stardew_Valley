@@ -21,16 +21,163 @@
 </code></pre>
 
 <h2>Objetivo</h2>
-<div class="note">
-  <strong>Pendiente de documentar:</strong> esta sección del wiki todavía no tiene contenido.
-</div>
+<p>
+  El objetivo principal de este juego es llenar todos los requisitos de los sets del Centro Comunitario, que es una estructura que se encuentra dentro del Pueblo. Este se completa realizando 5 sets. Cada set pide una lista de objetos o desafíos. Cuando estos se cumplen, se reclama la recompensa. Los sets se pueden completar entre varios jugadores si la partida es Multiplayer.
+</p>
+<table>
+  <thead>
+    <tr>
+      <th>Set</th>
+      <th>Qué piden</th>
+      <th>Recompensa</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Set de cultivos</td>
+      <td>3 fresas, 3 cebollas verdes, 3 papas y 3 calabazas, todas en calidad increíble o superior</td>
+      <td>5 semillas de cada cultivo</td>
+    </tr>
+    <tr>
+      <td>Set de Metales</td>
+      <td>10 carbón, 7 lapislázuli, 5 plata y 3 oro</td>
+      <td>500 monedas de oro</td>
+    </tr>
+    <tr>
+      <td>Set de Productos Animales</td>
+      <td>5 leches y 10 huevos</td>
+      <td>1 vaca y 2 gallinas</td>
+    </tr>
+    <tr>
+      <td>Set de Combate</td>
+      <td>Derrotar a 3 esqueletos en salas consecutivas, a los 2 vampiros de una misma pareja y a 4 orcos del mismo grupo, y sobrevivir a una calavera sin recibir daño en la sala</td>
+      <td>+25% de vida y energía</td>
+    </tr>
+    <tr>
+      <td>Set de Dinero</td>
+      <td>Donar 10.000 monedas de oro</td>
+      <td>Al día siguiente, 50% de descuento en las compras y el doble de ganancia en las ventas</td>
+    </tr>
+  </tbody>
+</table>
 
 <h2>Comandos de juego</h2>
-<div class="note">
-  <strong>Pendiente de documentar:</strong> esta sección del wiki todavía no tiene contenido.
-</div>
+<p>
+  Al iniciar el juego, el jugador se puede mover con las teclas <strong>W</strong> (arriba), <strong>A</strong> (izquierda), <strong>S</strong> (abajo) y <strong>D</strong> (derecha).
+</p>
+
+<h3>Interacciones</h3>
+<table>
+  <thead>
+    <tr>
+      <th>Acción</th>
+      <th>Cómo se realiza</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>Utilizar herramienta</td><td>Hacer click izquierdo</td></tr>
+    <tr><td>Dormir</td><td>Hacer click derecho en la cama asignada</td></tr>
+    <tr><td>Hablar con un NPC</td><td>Hacer click derecho sobre el NPC</td></tr>
+    <tr><td>Centro comunitario</td><td>Hacer click derecho en el edificio</td></tr>
+    <tr><td>Decoración</td><td>Hacer clic izquierdo desde un slot vacio del inventario (para ubicar y recoger)</td></tr>
+    <tr><td>Cofres</td><td>Hacer clic derecho en el cofre desde un slot vacio del inventario</td></tr>
+    <tr><td>Regalos</td><td>Hacer clic derecho en jugador a quien se le realiza el regalo</td></tr>
+    <tr><td>Mapa</td><td>Presionar la tecla <code>m</code></td></tr>
+  </tbody>
+</table>
+
+<h3>Chat</h3>
+
+<h4>Comprar y vender</h4>
+<p>
+  Al realizar el clic a un NPC, este mostrará un mensaje con los comandos que reconoce:
+</p>
+<table>
+  <thead>
+    <tr>
+      <th>Comando</th>
+      <th>Qué hace</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><code>/catalog</code></td><td>Muestra los productos que ofrece el mercader</td></tr>
+    <tr><td><code>/buy &lt;item&gt; &lt;count&gt;</code></td><td>Compra la cantidad indicada del producto</td></tr>
+    <tr><td><code>/sell &lt;item&gt; &lt;count&gt; [quality]</code></td><td>Vende la cantidad indicada del producto y la calidad es opcional</td></tr>
+  </tbody>
+</table>
+<p>Las calidades de los productos son:</p>
+<ul>
+  <li>base</li>
+  <li>good</li>
+  <li>excellent</li>
+  <li>amazing</li>
+  <li>perfect</li>
+</ul>
+<p>Ejemplo: <code>/sell stawberry 1 perfect</code></p>
+
+<h4>Mensajes</h4>
+<table>
+  <thead>
+    <tr>
+      <th>Acción</th>
+      <th>Cómo se realiza</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>Abrir el chat</td><td>Presionar la tecla <code>t</code></td></tr>
+    <tr><td>Mensaje público</td><td>Escribir el mensaje y al enviarlo con Enter todos los jugadores conectados pueden ver el mensaje en el chat</td></tr>
+    <tr><td>Mensaje privado</td><td><code>@name message</code> solo lo ve el jugador con nombre de personaje @name</td></tr>
+    <tr><td>Cerrar el chat</td><td>Presionar tecla <code>Esc</code></td></tr>
+  </tbody>
+</table>
+
+<h4>Cheats</h4>
+<table>
+  <thead>
+    <tr>
+      <th>Comando</th>
+      <th>Efecto</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><code>/gold &lt;X&gt;</code></td><td>Aumenta o disminuye el oro en X cantidad</td></tr>
+    <tr><td><code>/health</code></td><td>Restaura la vida al máximo</td></tr>
+    <tr><td><code>/energy</code></td><td>Restaura la energía al máximo</td></tr>
+    <tr><td><code>/day</code></td><td>Avanza al día siguiente</td></tr>
+    <tr><td><code>/crops</code></td><td>Riega todos los cultivos plantados</td></tr>
+    <tr><td><code>/animals</code></td><td>Cuida a todos los animales</td></tr>
+    <tr><td><code>/bundle &lt;name&gt;</code></td><td>Completa el requisito del Centro Comunitario con el nombre dado</td></tr>
+    <tr><td><code>/bundles</code></td><td>Completa todos los requisitos del Centro Comunitario</td></tr>
+    <tr><td><code>/dungeon</code></td><td>Pasa automáticamente de nivel en la mazmorra</td></tr>
+  </tbody>
+</table>
+<p>En el comando <code>/bundle &lt;name&gt;</code>, los nombres de los sets para los comandos son:</p>
+<ul>
+  <li>crops_set</li>
+  <li>metals_set</li>
+  <li>animal_products_set</li>
+  <li>combat_set</li>
+  <li>money_set</li>
+</ul>
 
 <h2>Funcionalidades</h2>
-<div class="note">
-  <strong>Pendiente de documentar:</strong> esta sección del wiki todavía no tiene contenido.
-</div>
+<table>
+  <thead>
+    <tr>
+      <th>Funcionalidad</th>
+      <th>Descripción</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>Partidas</td><td>Se puede crear, retomar y unirse a partidas. Los datos se guardan y se pueden retomar más tarde</td></tr>
+    <tr><td>Multijugador cooperativo</td><td>Varios jugadores en la misma partida a través de código de invitación. Cada uno tiiene inventario y billetera propios</td></tr>
+    <tr><td>Granja</td><td>Arar, plantar y regar los cuatro tipos de cultivos. Criar vacas y gallinas</td></tr>
+    <tr><td>Decoración</td><td>Decorar los interiores de las cabañas y el mapa de la granja</td></tr>
+    <tr><td>Pueblo</td><td>Cuatro mercaderes: Marnie (animales), Clint (minerales), Pierre (semillas y cultivos) y Robin (decoración)</td></tr>
+    <tr><td>Mazmorra</td><td>Existen 10 niveles con minerales y enemigos como esqueletos, orcos, vampiros y calaveras</td></tr>
+    <tr><td>Centro Comunitario</td><td>5 sets a completar para terminar el juego</td></tr>
+    <tr><td>Chat</td><td>Mensajes privados y públicos</td></tr>
+    <tr><td>Mapa</td><td>Puntos de interes y jugadores en el juego</td></tr>
+    <tr><td>Configuración</td><td>Se abre al tocar <code>Esc</code>, así se obtiene el código multijugador de la partida y ajusta el volumen</td></tr>
+  </tbody>
+</table>
