@@ -1,5 +1,310 @@
-<p class="lead">Componente cliente del sistema.</p>
+<h2>Organización en capas</h2>
 
-<div class="note">
-  <strong>Pendiente de documentar:</strong> esta sección del wiki todavía no tiene contenido.
+<p>El cliente está organizado siguiendo el patrón MVC (Model View Controller), que reparte las responsabilidades en tres
+  partes independientes:</p>
+<ul>
+  <li><strong>Modelo</strong> (<code>model/</code>): guarda el estado local del juego tal como lo conoce el cliente. No
+    sabe cómo se dibuja ni de dónde vienen los eventos.</li>
+  <li><strong>Vista</strong> (<code>view/</code>): lee el modelo y lo traduce a elementos gráficos. No modifica el
+    estado; solo lo presenta y responde consultas visuales (qué hay bajo el cursor, dónde está cada control).</li>
+  <li><strong>Controlador</strong> (<code>controller/</code>): interpreta la entrada del jugador y los mensajes
+    recibidos, y decide cómo cambia el modelo o qué acción se pide.</li>
+</ul>
+
+<p>Esta separación permite modificar la presentación sin tocar la lógica de estado, y viceversa. Alrededor de estas tres
+  capas se ubican otros módulos de soporte: red, audio y las ventanas previas a la partida.</p>
+
+<p>El código está en <a href="https://github.com/AvrilMZ/Stardew_Valley/tree/main/client/src"><code>client/src/</code></a>.</p>
+
+<pre><code>client/src/
+├── net/                conexión, protocolo, lobby, recepción y envío de mensajes
+├── lobby/              ventanas Qt previas a la partida
+├── customization/      ubicación de cada prenda en las hojas del personaje
+├── model/              estado local de todas las entidades del mundo
+├── controller/         eventos del jugador y aplicación de mensajes del servidor
+├── view/               SDL, recursos, catálogos, mundo y HUD
+├── sound/              carga y reproducción de audio
+├── client_launcher     recorrido de pantallas: conexión, lobby y partida
+└── client              loop principal de la partida</code></pre>
+
+<p><code>model</code> conserva la representación local del mundo, inventario y paneles; <code>SmessageHandler</code>
+  (en <code>controller/handler/</code>) es quien lo actualiza con la información que llega del servidor. <code>view</code>
+  transforma ese estado en elementos gráficos y los dibuja mediante SDL. <code>controller</code> traduce la entrada del
+  jugador en acciones: consulta <code>WorldView</code> para saber qué elemento o control está bajo el cursor y, según el
+  caso, modifica el estado de interfaz o genera una acción de juego.</p>
+
+<p>La dependencia principal puede verse como <code>net → model → view</code>, con <code>controller</code> coordinando
+  entrada y salida entre esas partes. <code>ClientLauncher</code> recorre las pantallas previas a la partida y
+  <code>Client</code> es el punto de composición del juego: crea el estado, las colas, los hilos de red, la ventana, el
+  controlador y la vista, y ejecuta el ciclo principal.</p>
+
+<div class="mermaid">
+flowchart LR
+    server["Servidor"] --> netIn["net: recepción"]
+    netIn --> handler["SmessageHandler"]
+    handler --> model["model: estado local"]
+    model --> view["view: presentación"]
+    input["Eventos SDL"] --> controller["controller"]
+    controller -->|hit-tests y consultas| view
+    controller -->|comandos| netOut["net: envío"]
+    netOut --> server
+    handler --> sound["sound"]
+    client["Client: composición y loop"] -. coordina .-> netIn
+    client -. coordina .-> handler
+    client -. coordina .-> controller
+    client -. coordina .-> view
+</div>
+
+<h2>Conexión, lobby y partida</h2>
+
+<p><code>main</code> crea la <code>QApplication</code> y delega en <code>ClientLauncher</code>, que es dueño de todas
+  las ventanas y las muestra en orden. Cada paso abre su ventana y espera con <code>app.exec()</code> hasta que se cierra;
+  si el jugador abandona en un paso, el siguiente no se ejecuta.</p>
+
+<ol>
+  <li><strong>Conexión.</strong> <code>ConnectWindow</code> pide host, puerto y nombre de usuario. Al confirmar, el
+    launcher crea el <code>Client</code> (que abre el socket) y hace el login. Si el servidor rechaza el login, se
+    descarta esa conexión.</li>
+  <li><strong>Lobby.</strong> <code>LobbyWindow</code> permite crear, unirse o retomar una partida, y
+    <code>CustomizeWindow</code> elegir la apariencia del personaje.</li>
+  <li><strong>Partida.</strong> <code>LoadingWindow</code> muestra la pantalla de carga y luego se ejecuta
+    <code>Client::run()</code>. En ese momento se lanzan los hilos <code>ClientSender</code> y
+    <code>ClientReceiver</code>; antes, el lobby usa el protocolo directamente. Si la partida termina porque se perdió
+    la conexión, el launcher muestra un aviso antes de cerrar.</li>
+</ol>
+
+<div class="mermaid">
+flowchart LR
+    main["main"] --> launcher["ClientLauncher"]
+    launcher --> connect["ConnectWindow: host, puerto, usuario"]
+    connect -->|login OK| lobby["LobbyWindow + CustomizeWindow"]
+    lobby -->|LobbyHandler: pedidos sincrónicos| server["Servidor"]
+    lobby -->|partida elegida| loading["LoadingWindow"]
+    loading --> run["Client::run(): hilos + loop SDL"]
+    run -->|conexión perdida| lost["Aviso de desconexión"]
+</div>
+
+<h2>Controlador y mensajes del servidor</h2>
+
+<p>El controlador toma el input del jugador, el protocolo transporta los mensajes y <code>SmessageHandler</code> aplica
+  las respuestas al modelo, actualizando el estado.</p>
+
+<p><code>GameController</code> distribuye cada evento SDL entre controladores especializados, en un orden de prioridad
+  fijo. El primero que toma el evento lo consume y los demás no lo ven:</p>
+<ol>
+  <li>Paneles que capturan toda la entrada mientras están abiertos: sueño, diálogo, cofre, mapa general y configuración
+    (los <code>Modals</code> o popups).</li>
+  <li>Menú de pausa.</li>
+  <li>Chat; mientras está abierto, el teclado escribe en él.</li>
+  <li>Paneles que se abren con una tecla: Centro Comunitario con click, minimapa (<code>M</code>) y menú
+    (<code>Esc</code>).</li>
+  <li>Juego: movimiento, hotbar y clics sobre el mundo.</li>
+</ol>
+
+<p>Cuando un panel toma un evento, se cancela el movimiento en curso para que el personaje no siga caminando con la
+  ventana abierta. Cada controlador contiene la lógica de esa interacción y, cuando corresponde, consulta
+  <code>WorldView</code> para convertir la posición de pantalla en un tile o identificar un botón. Por ejemplo,
+  <code>ClickController</code> usa <code>tile_at()</code> para crear una acción sobre el tile apuntado.</p>
+
+<p>Las órdenes creadas se colocan en la cola de comandos. <code>ClientSender</code> las toma y las entrega al servidor.
+  En la dirección de vuelta, <code>ClientReceiver</code> deposita cada mensaje entrante en otra cola. Al comienzo de la
+  actualización del frame, <code>SmessageHandler</code> consume los mensajes pendientes, selecciona el handler asociado
+  y actualiza el estado correspondiente. Un snapshot modifica el estado del mundo y de los jugadores; otros mensajes
+  pueden actualizar, por ejemplo, inventario, estadísticas, chat, regalos, cofres o paneles. Antes de aplicar un cambio,
+  el handler guarda lo necesario del estado anterior y se lo pasa a <code>WorldSounds</code>, que decide qué sonidos
+  reproducir (ver <strong>Sonido</strong>).</p>
+
+<p><code>WorldState</code> agrupa los datos que la interfaz necesita: mapa actual, jugadores, hora, inventario y
+  estadísticas locales, además de estados de chat, diálogos, comunidad, menú, configuración, cofre, mapa general y sueño.
+  Las vistas leen esos estados durante <code>WorldView::update()</code> y preparan el frame. De este modo, un mensaje
+  actualiza el modelo y el siguiente paso de vista lo presenta; los hit-tests hacen el camino inverso para que el
+  controlador relacione una entrada de pantalla con un elemento visual.</p>
+
+<div class="mermaid">
+flowchart LR
+    event["Evento SDL"] --> gameController["GameController"]
+    gameController --> specific["Controlador especializado"]
+    specific -->|consulta posición / control| worldView["WorldView: hit-tests"]
+    worldView --> specific
+    specific -->|encola intención| commands["Cola de comandos"]
+    commands --> sender["ClientSender"]
+    sender --> server["Servidor"]
+    server --> receiver["ClientReceiver"]
+    receiver --> messages["Cola de mensajes"]
+    messages --> handler["SmessageHandler"]
+    handler -->|actualiza| state["WorldState"]
+    handler -->|estado anterior| sound["WorldSounds → SoundManager"]
+    state --> worldView
+    worldView --> frame["WorldLayer + HudLayer"]
+</div>
+
+<h2>Ciclo de vida y frame principal</h2>
+
+<p>Antes de entrar al loop, <code>Client::run()</code> lanza los hilos de red e inicializa <code>Resources</code>, que
+  carga las hojas de sprites y las fuentes utilizadas por el juego, y <code>SoundResources</code>, que hace lo mismo con
+  los sonidos. <code>TextureManager</code> y <code>FontManager</code> conservan esos recursos en memoria; durante la
+  partida, pedir un recurso que no se precargó es un error, ya que durante la misma no se realizan cargas desde disco.
+  Luego se construyen <code>WorldView</code> y <code>GameController</code>.</p>
+
+<p>En cada iteración, <code>GameController</code> procesa primero los eventos de SDL. Si el juego sigue activo,
+  <code>Client::update_state_from_server()</code> aplica los mensajes recibidos al <code>WorldState</code> y avisa a la
+  vista cuando se cambia el mapa. <code>WorldView::update()</code> recibe el estado actualizado y el contador
+  <code>it</code>: actualiza animaciones y widgets, reposiciona cámara y elementos dependientes del cursor, y vuelve a
+  recolectar los <code>Drawable</code> del mundo. Finalmente <code>render()</code> limpia la pantalla, dibuja el mundo,
+  los efectos y el HUD, y presenta el frame. Se utiliza un constant rate loop para que las animaciones puedan avanzar
+  incluso si se salteó una iteración. Termina cuando el jugador sale desde el menú o cierra la ventana, o cuando muere
+  el hilo receptor porque se cortó la conexión.</p>
+
+<p>La colección de <code>Drawable</code> del mundo se reconstruye en cada <code>update</code> (ver
+  <strong>Mundo y HUD</strong>).</p>
+
+<div class="mermaid">
+flowchart TD
+    preload["Resources::init()"] --> textures["TextureManager / FontManager"]
+    textures --> view["Construcción de WorldView"]
+    view --> events["GameController::process_events()"]
+    events --> server["Client::update_state_from_server()"]
+    server --> model["WorldState actualizado"]
+    model --> update["WorldView::update(state, it)"]
+    update --> collect["Actualiza vistas y recolecta Drawable"]
+    collect --> render["WorldView::render()"]
+    render --> canvas["Canvas dibuja y presenta"]
+    canvas --> pace["ConstantRateLoop::sleep_until_next_frame()"]
+    pace --> events
+</div>
+
+<h2>Capa SDL y recursos</h2>
+
+<p><code>GameWindow</code> es el dueño de la ventana, el renderer y todos los recursos de SDL; también posee
+  <code>TextureManager</code>, <code>FontManager</code> y <code>Canvas</code>. El resto de la vista accede a estos
+  componentes mediante referencias, evitando que cada catálogo o widget cree y destruya recursos gráficos por su
+  cuenta.</p>
+<ul>
+  <li><code>TextureManager</code> carga cada hoja desde disco una sola vez y conserva sus <code>SDL2pp::Texture</code>;
+    <code>get()</code> sólo funciona para hojas que ya se cargaron.</li>
+  <li><code>FontManager</code> mantiene fuentes indexadas por ruta y tamaño.</li>
+  <li><code>Resources</code> centraliza qué hojas y tamaños de fuente precargar. Incluye hojas sueltas, mapas,
+    animaciones de enemigos y otros recursos.</li>
+  <li><code>SpriteFactory</code> obtiene una textura ya cargada y la combina con un rectángulo de origen. El
+    <code>Sprite</code> resultante contiene una referencia a la textura y el recorte, no es dueño de ella.</li>
+  <li><code>Canvas</code> encapsula las operaciones de dibujado en coordenadas de pantalla. Es el punto común que
+    interpreta un <code>Drawable</code> y aplica recorte, destino, tintado, transparencia, rotación y flips según
+    corresponda. También ofrece operaciones como limpiar, rellenar rectángulos y presentar el frame.</li>
+</ul>
+
+<div class="mermaid">
+flowchart LR
+    resources["Resources"] -->|precarga| textures["TextureManager"]
+    resources -->|precarga| fonts["FontManager"]
+    window["GameWindow"] --> textures
+    window --> fonts
+    window --> canvas["Canvas"]
+    textures --> factory["SpriteFactory"]
+    factory --> sprite["Sprite: textura referenciada + recorte"]
+    sprite --> drawable["Drawable"]
+    drawable --> canvas
+    canvas --> renderer["SDL Renderer"]
+</div>
+
+<h2>Representación: <code>Drawable</code>, cámara y orden de dibujo</h2>
+
+<p><code>Drawable</code> encapsula, para una entidad, qué es y cómo debe ser dibujada: el <code>Sprite</code> y su
+  rectángulo de destino, además de propiedades opcionales como hitbox, flips, rotación, pivote, tinte y alpha según se
+  necesite. Su <code>base_y()</code> indica el punto de apoyo que se usa para ordenar objetos por profundidad.</p>
+
+<p><code>Camera</code> conserva el rectángulo visible del mundo. Sigue al jugador local, limita la vista al tamaño del
+  mapa y convierte posiciones de mundo a pantalla (y viceversa para consultas). La cámara también comprueba qué
+  <code>Drawable</code> intersecta la vista para dibujar únicamente aquellos que son visibles.</p>
+
+<p><code>ZRenderer</code> implementa un algoritmo del pintor de atrás hacia adelante. Los elementos estáticos del mapa
+  y las decoraciones se almacenan y ordenan sólo al cambiar el mapa para evitar ordenar todo en cada frame. Sólo se
+  ordenan siempre los elementos dinámicos / móviles del mundo. Al dibujar, intercala ambos conjuntos comparando su
+  <code>base_y()</code>, lo que permite que un personaje pase visualmente por delante o por detrás de un elemento. El
+  suelo del mapa y el suelo labrado se dibujan antes de ese ordenamiento, y las barras de vida de enemigos se dibujan al
+  final.</p>
+
+<h2>Catálogos de sprites</h2>
+
+<p><code>view/catalogs/</code> contiene catálogos que separan una entidad del modelo de la ubicación de sus gráficos.
+  Reciben un <code>SpriteFactory</code> y traducen un ID, tipo, etapa o pose a un <code>Sprite</code>; no mantienen el
+  estado de la entidad ni resuelven cuándo cambia su animación. Las vistas consultan el catálogo y deciden qué sprite
+  usar para el estado y frame actuales.</p>
+
+<p>Por ejemplo, <code>EnemyView</code> determina si un enemigo está quieto, caminando, herido o muriendo.
+  <code>EnemyCatalog</code> consulta <code>SpriteSizes::Enemies::LOOKS</code> usando <code>EnemyKind</code> y
+  <code>EnemyPose</code>, extrae del spritesheet el frame solicitado y lo devuelve como <code>Sprite</code>.
+  <code>CropCatalog</code> sigue el mismo patrón con el ID del cultivo y su etapa de crecimiento. Así los consumidores
+  piden “el frame de esta entidad” sin repetir rutas de archivos ni coordenadas de recorte.</p>
+
+<h2>Mundo y HUD</h2>
+
+<p><code>WorldLayer</code> reúne lo que está expresado en coordenadas del mundo. Coordina vistas de mapa, jugadores,
+  cultivos, minerales, enemigos, animales y elementos de calabozo. En <code>update()</code> avanza sus animaciones,
+  sigue al jugador local con la cámara y reconstruye listas de suelo, elementos móviles, barras de vida y entidades
+  relevantes para interacción. En <code>draw()</code> dibuja el suelo, los elementos planos, pasa los móviles al
+  <code>ZRenderer</code> y termina con las barras de vida.</p>
+
+<p><code>HudLayer</code> reúne lo que se dibuja en coordenadas de pantalla: reloj, oro, vida, energía, chat, mapa,
+  paneles, modales y overlays. En cada actualización pasa el <code>WorldState</code>, el tamaño de pantalla y el contador
+  a sus widgets; luego <code>draw()</code> los recorre en un orden fijo, que define qué panel queda encima de otro. El HUD
+  conserva el estado de presentación pero toma los datos de juego del modelo recibido.</p>
+
+<p>Los <code>widgets/</code> son piezas reutilizables con las que se construyen esos paneles: <code>SlotView</code>
+  presenta un slot de inventario (o de cofre) con icono, cantidad y calidad; <code>TextLabel</code> administra la
+  textura de un texto; <code>NineSlice</code> estira un marco o panel sin deformar sus esquinas.</p>
+
+<p><code>WorldView</code> compone la pantalla completa; es la “clase orquestadora” de la vista del juego. Crea
+  <code>SpriteFactory</code>, catálogos, <code>WorldLayer</code>, el filtro nocturno y <code>HudLayer</code>, y expone
+  <code>update()</code> y <code>render()</code> al loop principal. También contiene consultas visuales usadas por el
+  input: aquellos métodos con el sufijo <code>*_at</code> convierten una posición del mouse en la celda o control que
+  está debajo. Así el controlador decide qué acción solicitar.</p>
+
+<div class="mermaid">
+flowchart TD
+    state["WorldState + contador de frame"] --> worldView["WorldView::update()"]
+    worldView --> worldLayer["WorldLayer"]
+    worldLayer --> entityViews["Vistas de entidades"]
+    entityViews --> catalogs["Catálogos"]
+    worldLayer --> camera["Camera"]
+    worldLayer --> zRenderer["ZRenderer"]
+    catalogs --> drawables["Drawable"]
+    drawables --> zRenderer
+    zRenderer --> canvas["Canvas"]
+    worldView --> hudLayer["HudLayer"]
+    hudLayer --> widgets["Widgets, paneles y overlays"]
+    widgets --> canvas
+    worldView --> hitTests["Consultas *_at()"]
+    hitTests --> controller["GameController / input"]
+</div>
+
+<h2>Sonido</h2>
+
+<p>El audio se organiza en tres piezas, separadas de la recepción de mensajes:</p>
+<ul>
+  <li><code>SoundManager</code> es el dueño de los efectos y las pistas de música cargados con SDL_mixer. Aplica los
+    volúmenes generales de música y efectos que el jugador elige en la pantalla de configuración. Para eventos con
+    varias variantes, <code>play_next()</code> alterna entre ellas y evita que una acción repetida suene siempre igual.</li>
+  <li><code>SoundResources</code> precarga todos los sonidos al iniciar la partida, del mismo modo que
+    <code>Resources</code> hace con texturas y fuentes.</li>
+  <li><code>WorldSounds</code> decide qué reproducir ante cada cambio confirmado por el servidor.
+    <code>SmessageHandler</code> le avisa en cada caso (snapshot, estadísticas, chat, cofres, Centro Comunitario, cambio
+    de mapa) y le pasa el estado anterior; por ejemplo, <code>SnapshotBefore</code> guarda la tierra labrada, los
+    enemigos, las trampas y la posición del jugador local. Comparando con el estado nuevo, <code>WorldSounds</code>
+    detecta qué pasó: un cultivo cosechado, un enemigo muerto, una trampa activada o un paso sobre cierto terreno.
+    También elige la música según el mapa (granja o mazmorra) y espacia los sonidos de pasos y de animales para que no
+    se superpongan.</li>
+</ul>
+
+<p>Además, los controladores reproducen algunos sonidos en el momento de la acción, como cambiar de herramienta en la
+  hotbar o golpear con una herramienta. Son una respuesta inmediata a la entrada del jugador: no esperan la confirmación
+  del servidor ni modifican el estado del juego.</p>
+
+<div class="mermaid">
+flowchart LR
+    handler["SmessageHandler"] -->|estado anterior + aviso| worldSounds["WorldSounds"]
+    state["WorldState: estado nuevo"] --> worldSounds
+    worldSounds --> manager["SoundManager"]
+    controllers["Controladores: acción del jugador"] --> manager
+    settings["Configuración: volúmenes"] --> manager
+    resources["SoundResources"] -->|precarga| manager
 </div>
