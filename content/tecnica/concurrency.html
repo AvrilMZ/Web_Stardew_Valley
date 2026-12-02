@@ -1,0 +1,239 @@
+<p class="lead">Hilos del servidor y del cliente, colas y monitores, y cómo se cierran.</p>
+
+<h2>Idea general</h2>
+<p>El diseño general del manejo de concurrencia con distintos hilos se realizó tomando como referencia el esquema presentado por la cátedra:</p>
+<ul>
+<li><strong>Los sockets son bloqueantes</strong>, por lo que cada conexión tiene <strong>un hilo que sólo recibe mensajes y otro que sólo los envía</strong>. Mientras uno está bloqueado esperando recibir comandos para procesar, el otro puede seguir mandando actualizaciones del juego activamente.</li>
+<li><strong>Cada partida tiene un único hilo dueño de su mundo: su <code>GameLoop</code>.</strong> Solo ese hilo administra la lógica del juego, motivo por el cual esta funciona <strong>sin locks</strong>.</li>
+<li><strong>Los hilos se comunican por colas bloqueantes</strong>, y aquellos recursos que deben ser compartidos por varios hilos a la vez (las partidas, los clientes de una partida, los usuarios conectados) se protegen con <strong>monitores</strong>: clases que guardan los datos y operan sobre ellos utilizando un <code>std::mutex</code> para evitar race conditions.</li>
+</ul>
+<h2>Hilos del servidor</h2>
+<p><a href="assets/diagrams/arquitectura.png" target="_blank" title="Abrir en tamaño completo"><img src="assets/diagrams/arquitectura.png" alt="Arquitectura de hilos" style="max-width:100%; height:auto; display:block; margin:1rem auto;"></a></p>
+<table>
+<thead>
+<tr>
+<th>Hilo</th>
+<th>Cantidad</th>
+<th>Qué hace</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>main</td>
+<td>1</td>
+<td>Inicializa y gestiona el ciclo de vida del servidor. Espera <code>q</code> por consola para cerrar el servidor, inicializa el <code>MatchesMonitor</code> y el <code>Acceptor</code> (que abre el socket de escucha) y, con ello, se carga la metadata de partidas guardadas y de los mapas exportados por el editor.</td>
+</tr>
+<tr>
+<td><code>Acceptor</code></td>
+<td>1</td>
+<td>Escucha activamente en el socket para aceptar nuevas conexiones de clientes y, por cada una, crea un <code>ClientHandler</code>, que arranca su receiver y su sender. Antes de cada <code>accept</code> hace <em>reap</em>, haciendo una limpieza de los clientes desconectados.</td>
+</tr>
+<tr>
+<td><code>ServerReceiver</code></td>
+<td>1 por cliente</td>
+<td><strong>En el lobby:</strong> recibe los pedidos de login, listar, crear, unirse o retomar, y los resuelve en el momento mediante una comunicación sincrónica con el <code>LobbyHandler</code> de su cliente. <strong>En la partida:</strong> recibe cada mensaje y lo agrega a la cola del <code>GameLoop</code>.</td>
+</tr>
+<tr>
+<td><code>ServerSender</code></td>
+<td>1 por cliente</td>
+<td>Saca mensajes vinculados a respuestas del juego de la cola de su cliente y los manda por el socket.</td>
+</tr>
+<tr>
+<td><code>GameLoop</code></td>
+<td>1 por partida activa</td>
+<td>Procesa los pedidos de todos los jugadores conectados, actualiza el mundo y publica los cambios. Al cambiar de día, guarda la partida.</td>
+</tr>
+</tbody>
+</table>
+<p>Las partidas guardadas no tienen hilo mientras nadie las retoma: al iniciar el servidor solo se lee su información básica, y el <code>GameLoop</code> se crea y arranca recién cuando un jugador entra.</p>
+<h2>Hilos del cliente</h2>
+<table>
+<thead>
+<tr>
+<th>Hilo</th>
+<th>Qué hace</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>main</td>
+<td>Primero corre el lobby. Al entrar a una partida, ejecuta el loop del juego: lee eventos de teclado y mouse, saca de su cola de comunicación los mensajes del servidor, los cuales utiliza para actualizar el estado y renderizar.</td>
+</tr>
+<tr>
+<td><code>ClientSender</code></td>
+<td>Saca de la cola de comandos los pedidos creados por distintos controladores de eventos y los manda por socket al servidor para ser procesados.</td>
+</tr>
+<tr>
+<td><code>ClientReceiver</code></td>
+<td>Recibe mensajes del servidor y los pushea a la cola del loop principal.</td>
+</tr>
+<tr>
+<td>Pool de Qt (<code>QtConcurrent</code>)</td>
+<td>En el lobby, cada pedido al servidor (listar, crear, unirse) corre fuera del hilo de la interfaz, para que la ventana no se congele mientras espera la respuesta.</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>El lobby del cliente se resuelve antes de iniciar los hilos sender y receiver.</strong> Se utiliza una comunicación sincrónica: se envía un mensaje al servidor y se espera la respuesta. Si el receiver ya estuviera corriendo, se llevaría esa respuesta a la cola del juego y el lobby nunca se enteraría de la respuesta a su pedido.</li>
+<li><strong>Mientras un pedido del lobby está en curso, la ventana queda deshabilitada</strong> para que no salgan dos pedidos a la vez por el mismo socket. La respuesta vuelve a la ventana por una señal de Qt (<code>QFutureWatcher</code>), porque <strong>la interfaz de Qt solo se puede tocar desde su propio hilo</strong>.</li>
+</ul>
+<h2>Monitores y secciones críticas</h2>
+<table>
+<thead>
+<tr>
+<th>Monitor</th>
+<th>Cantidad</th>
+<th>Qué protege</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>UsersMonitor</code></td>
+<td>1 por servidor</td>
+<td>El registro de todos los usuarios y si están conectados. Se trata de un mapa donde cada par clave-valor corresponde a un username (ID del jugador a nivel servidor), y su estado de conectividad (online/offline).</td>
+</tr>
+<tr>
+<td><code>MatchesMonitor</code></td>
+<td>1 por servidor</td>
+<td>Las partidas activas y las guardadas, con funciones para crear, unirse con el código, listar y retomar.</td>
+</tr>
+<tr>
+<td><code>ClientsMonitor</code></td>
+<td>1 por partida</td>
+<td>El registro de colas de clientes. Se trata de un mapa donde cada par clave-valor corresponde a un ID de jugador y un puntero a la cola de su sender.</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Un <code>ClientsMonitor</code> por partida</strong>, no uno global: el <code>GameLoop</code> hace <code>broadcast</code> a todas las colas del monitor; con uno compartido, los jugadores de una partida recibirían los snapshots de otra.</li>
+<li><strong>Lo lento se hace fuera del lock.</strong> Crear una partida implica leer el mapa del mundo y, en el caso de retomar, también se requiere cargar sus datos persistidos en memoria. Esto es una operación lenta. Para evitar realizar esto con un lock tomado (bloqueando a otros clientes que desean usar el lobby), la partida se construye <strong>sin lock</strong>. Sólo se utiliza el lock para operaciones que necesitan ser protegidas y atómicas, como por ejemplo la generación del ID de cada partida y el registro de una nueva partida al listado de las ya existentes.</li>
+<li>Se utiliza <strong><code>lock_guard</code></strong>, que suelta el lock solo al salir del bloque.</li>
+</ul>
+<h2>Colas</h2>
+<p>Las colas utilizadas en el proyecto son las proporcionadas por la cátedra: <strong>bloqueantes y thread-safe</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Cola</th>
+<th>Tipo</th>
+<th>Quién pushea</th>
+<th>Quién popea</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pedidos de la partida</td>
+<td><code>Queue&lt;ClientRequest&gt;</code>, una por partida</td>
+<td>Todos los <code>ServerReceiver</code> de los jugadores activos de la partida.</td>
+<td>El <code>GameLoop</code></td>
+</tr>
+<tr>
+<td>Mensajes para un cliente (servidor)</td>
+<td><code>Queue&lt;std::shared_ptr&lt;ServerMsg&gt;&gt;</code>, una por cliente</td>
+<td>El <code>GameLoop</code> y el <code>LobbyHandler</code></td>
+<td>El <code>ServerSender</code></td>
+</tr>
+<tr>
+<td>Comandos (cliente)</td>
+<td><code>Queue&lt;std::shared_ptr&lt;ClientMsg&gt;&gt;</code></td>
+<td>Los controladores en el hilo main.</td>
+<td>El <code>ClientSender</code></td>
+</tr>
+<tr>
+<td>Mensajes del servidor (cliente)</td>
+<td><code>Queue&lt;std::shared_ptr&lt;ServerMsg&gt;&gt;</code></td>
+<td>El <code>ClientReceiver</code></td>
+<td>El hilo main</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong><code>ClientRequest</code></strong> lleva el tipo de pedido (<code>Connected</code>, <code>Message</code> o <code>Disconnected</code>), el id del jugador y, según el tipo, el mensaje o los datos del jugador que entra. Así el <code>GameLoop</code> se entera de las conexiones y desconexiones <strong>por la misma cola</strong>.</li>
+<li><strong>Se utiliza <code>shared_ptr</code></strong> porque la cola, por implementación de la cátedra, copia lo que recibe y un mismo mensaje se encola en varios clientes.</li>
+</ul>
+<h3><code>push</code>, <code>pop</code>, <code>try_push</code>, <code>try_pop</code></h3>
+<p>Las colas no tienen límite de tamaño, así que <strong><code>push</code> nunca bloquea</strong>. Por eso nadie usa <code>try_push</code>: en una cola sin límite haría lo mismo que <code>push</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Hilo</th>
+<th>Operación</th>
+<th>Cola</th>
+<th>Motivo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ServerReceiver</code></td>
+<td><code>push</code></td>
+<td>Pedidos de la partida</td>
+<td>Está bloqueado en <code>recv</code> del socket y lo que recibe se lo pasa al <code>GameLoop</code>. Como <code>push</code> no bloquea, sólo espera el próximo mensaje del cliente.</td>
+</tr>
+<tr>
+<td><code>ServerSender</code></td>
+<td><code>pop</code></td>
+<td>Mensajes de su cliente</td>
+<td>El objetivo de los hilos es únicamente enviar actualizaciones del juego al otro lado de la comunicación por socket, por lo que se bloquea el hilo esperando a que haya mensajes para enviar en lugar de iterar constantemente y chequear en cada iteración si hay nuevos mensajes.</td>
+</tr>
+<tr>
+<td><code>GameLoop</code></td>
+<td><code>try_pop</code></td>
+<td>Pedidos de la partida</td>
+<td>El juego nunca puede bloquearse: tiene que avanzar aunque nadie mande nada (el reloj, los cultivos, los enemigos). Al principio de cada tick saca todos los pedidos por procesar y continúa.</td>
+</tr>
+<tr>
+<td><code>GameLoop</code></td>
+<td><code>push</code></td>
+<td>Mensajes de cada cliente</td>
+<td>Si un cliente es lento, sus mensajes se acumulan en su cola y el <code>GameLoop</code> no espera a que se vacíe.</td>
+</tr>
+<tr>
+<td><code>ServerReceiver</code> (en la clase <code>LobbyHandler</code>)</td>
+<td><code>push</code></td>
+<td>Mensajes de su cliente</td>
+<td>Las respuestas del lobby salen por el mismo sender que después usa el juego.</td>
+</tr>
+<tr>
+<td><code>ClientReceiver</code></td>
+<td><code>push</code></td>
+<td>Mensajes del servidor</td>
+<td>Igual que el receiver del servidor: está bloqueado en <code>recv</code> del socket, lo que recibe se lo pasa al hilo main y vuelve a esperar.</td>
+</tr>
+<tr>
+<td><code>ClientSender</code></td>
+<td><code>pop</code></td>
+<td>Comandos</td>
+<td>Igual que el sender del servidor: se bloquea hasta que haya un comando para enviar por el socket.</td>
+</tr>
+<tr>
+<td>Hilo main del cliente</td>
+<td><code>try_pop</code></td>
+<td>Mensajes del servidor</td>
+<td>Tiene que seguir renderizando y detectando eventos del usuario aunque no lleguen mensajes.</td>
+</tr>
+<tr>
+<td>Hilo main del cliente</td>
+<td><code>push</code></td>
+<td>Comandos</td>
+<td>Los controladores convierten cada evento de teclado o click en un mensaje y lo encolan para que el sender lo envíe, sin esperar a que el envío se efectúe en el instante.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Recorrido completo de un mensaje:</strong></p>
+<p><a href="assets/diagrams/secuencia_mensaje.png" target="_blank" title="Abrir en tamaño completo"><img src="assets/diagrams/secuencia_mensaje.png" alt="Recorrido de un mensaje" style="max-width:100%; height:auto; display:block; margin:1rem auto;"></a></p>
+<h2>Ciclo de vida de un cliente en el servidor</h2>
+<ol>
+<li>El <code>Acceptor</code> acepta la conexión y crea el <code>ClientHandler</code> (socket, protocolo, cola de mensajes, <code>LobbyHandler</code>, receiver y sender).</li>
+<li>El receiver atiende el lobby hasta que el cliente entra a una partida. Ahí recibe un <code>MatchHandle</code> con la cola de pedidos de la partida y su <code>ClientsMonitor</code> (monitor en el que ya quedó registrada su cola).</li>
+<li>Encola <code>Connected</code> en la cola de pedidos de la partida. El <code>GameLoop</code> agrega al jugador y le manda el <code>Welcome</code>, el mapa y el resto.</li>
+<li>Desde ahí, cada mensaje recibido se encola como <code>Message</code>.</li>
+<li>Cuando el cliente se va, el <code>recv</code> falla: el receiver encola <code>Disconnected</code>, saca su cola del <code>ClientsMonitor</code>, registra la desconexión del usuario y termina.</li>
+</ol>
+<h2>Cierre (RAII)</h2>
+<p><strong>Servidor:</strong> al escribir <code>q</code> termina <code>Server::run()</code> y se destruye el <code>Server</code>. <strong>Cada objeto limpia sus recursos en su destructor</strong>.</p>
+<ol>
+<li>El <code>Acceptor</code> cierra su socket, lo que destraba el <code>accept</code>. Termina su hilo y hace <code>join</code>.</li>
+<li>En ese momento, borra a sus <code>ClientHandler</code>. Cada uno cierra el socket del cliente (destraba el <code>recv</code> del receiver), cierra su cola (destraba el <code>pop</code> del sender) y hace <code>join</code> de los dos hilos. Del lado del cliente, al cerrarse el socket termina el receiver y el juego se cierra.</li>
+<li>Después se destruye el <code>MatchesMonitor</code>, y con él cada partida, que frena y hace <code>join</code> de su <code>GameLoop</code>.</li>
+</ol>
+<p><strong>Cliente:</strong> al salir del loop se cierran el socket y las dos colas, y se hace <code>stop</code> y <code>join</code> del sender y del receiver. Si el cliente se cierra, el servidor sigue andando (solo terminan los hilos de ese cliente). Si se cierra el servidor, todos los clientes se cierran solos.</p>

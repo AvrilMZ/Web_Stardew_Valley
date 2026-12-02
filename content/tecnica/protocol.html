@@ -1,5 +1,65 @@
-<p class="lead">Formatos de archivos y protocolo de comunicación entre componentes.</p>
+<p class="lead">Formato de los mensajes entre cliente y servidor y decisiones de diseño del protocolo.</p>
 
-<div class="note">
-  <strong>Pendiente de documentar:</strong> esta sección del wiki todavía no tiene contenido.
-</div>
+<h2>Características generales</h2>
+<ul>
+<li><strong>Protocolo binario propio.</strong></li>
+<li><strong>Sockets bloqueantes.</strong></li>
+<li><strong>Cada mensaje empieza con un opcode de 1 byte</strong> que indica de qué mensaje se trata, y sigue con sus datos particulares. El receptor del mensaje sabe qué leer a partir de su opcode.</li>
+<li><strong>Los números viajan por la red en big endian</strong>, convertidos con <code>htons</code>/<code>htonl</code> al enviar y <code>ntohs</code>/<code>ntohl</code> al recibir.</li>
+<li>Cliente y servidor tienen <strong>opcodes separados</strong>. Cada lado de la comunicación solo lee los mensajes del otro.</li>
+<li>Para mantener la estructura de mensajes en cliente y servidor se hizo <strong>uso de namespaces</strong>, no sólo para una mayor organización, sino también por la existencia de mensajes y opcodes con mismos nombres en ambos lados de la comunicación, pero con distintas finalidades cada uno.</li>
+</ul>
+<h2>Organización del código</h2>
+<ul>
+<li><strong>Cada mensaje es una clase</strong> que hereda de <code>MessageBase</code> (clase base que guarda el opcode). Tiene:</li>
+<li><code>serialize()</code>: arma un <code>std::vector&lt;uint8_t&gt;</code> con el opcode y los datos. El objetivo de esto es enviar <strong>todo el buffer con un solo <code>send</code></strong>, evitando hacer múltiples envíos de bytes por un mismo mensaje.</li>
+<li><code>deserialize(Socket &amp;)</code>: lee los datos del socket (el opcode ya lo leyó el protocolo) y devuelve el mensaje armado.</li>
+<li><strong>Los DTOs</strong> son structs con los datos que se repiten en varios mensajes (por ejemplo, <code>ItemSlot</code> en el inventario y en los cofres). Cada DTO sabe escribirse en el buffer y leerse del socket.</li>
+<li><strong>Armado de mensajes por diccionario:</strong> cada protocolo tiene un <code>std::unordered_map</code> donde la clave corresponde al opcode, y su valor asociado es la función que deserializa ese mensaje. <code>recv_message()</code> lee el opcode y, a partir de este, busca la función asociada y la llama. De este modo, agregar un nuevo mensaje sólo implica agregar una entrada al diccionario. Se usa <code>std::function</code> porque acepta tanto funciones como lambdas: algunos mensajes comparten clase y la lambda completa el opcode (por ejemplo, todos los cheats con cantidad usan <code>CheatAmount</code>).</li>
+<li>Si llega un opcode que no está en el diccionario, se lanza una excepción y se corta la conexión de ese cliente.</li>
+</ul>
+<h2>Qué manda el servidor y cuándo</h2>
+<p>La estructura de mensajes fue pensada de manera tal que no se sature la red con envío constante de información innecesaria. Uno de los principales objetivos fue delegar responsabilidades del snapshot que se envía en cada tick para limitarlo a los datos que cambian constantemente. Además, se crea un snapshot por mapa y es compartido por todos los jugadores conectados en ese mapa. Esto para que un cliente sólo reciba la información necesaria para su renderizado, sin conocer datos irrelevantes de otros jugadores: lo privado de un jugador no es conocido por los demás.</p>
+<table>
+<thead>
+<tr>
+<th>Tipo de dato</th>
+<th>Cómo se manda</th>
+<th>Ejemplos</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Elementos que están en constante cambio y ven todos los del mapa</td>
+<td><strong><code>WorldSnapshot</code> en cada tick</strong>, solo con lo del mapa donde está cada jugador.</td>
+<td>Hora del día, jugadores, enemigos, animales, trampas</td>
+</tr>
+<tr>
+<td>Lo fijo de un mapa (o que cambia con poca frecuencia)</td>
+<td><strong><code>Map</code> una sola vez al entrar al mapa</strong>, o si cambia por ejemplo al colocar una decoración.</td>
+<td>Tiles, elementos, decoraciones</td>
+</tr>
+<tr>
+<td>Lo privado de cada jugador</td>
+<td><strong>Mensaje propio, solo cuando cambia</strong> (el servidor mantiene actualizados algunos <em>flags</em> para determinar los cambios)</td>
+<td>Inventario, estadísticas (vida, energía, oro)</td>
+</tr>
+<tr>
+<td>Eventos puntuales</td>
+<td><strong>Mensaje propio</strong> cuando ocurren</td>
+<td><code>Chat</code>, <code>GiftOffer</code>, <code>SleepConfirm</code>, <code>GameCompleted</code></td>
+</tr>
+</tbody>
+</table>
+<h3>Por qué los mensajes viajan como punteros</h3>
+<p>Todos los mensajes heredan de <code>MessageBase</code>, pero cada uno guarda datos distintos. Cuando llega un mensaje, recién al leer el opcode se conoce cuál es, por lo que <code>recv_message()</code> no puede devolver un tipo fijo: devuelve un puntero a <code>MessageBase</code> que apunta al mensaje real.</p>
+<h3><code>unique_ptr</code> y <code>shared_ptr</code></h3>
+<p>Depende de cuántos dueños tiene el mensaje.</p>
+<ul>
+<li><strong><code>unique_ptr</code>:</strong> cuando un mensaje se lee del socket, sólo lo utiliza quien lo recibió. Por eso <code>recv_message()</code> devuelve un <code>unique_ptr</code>.</li>
+<li><strong><code>shared_ptr</code>:</strong> en un principio se consideró utilizar move semantics para mover el ownership de un mensaje. Sin embargo, la cola implementada por la cátedra guarda copias de lo que recibe, y un <code>unique_ptr</code> no se puede copiar. Además, en casos puntuales, un mismo mensaje (como el snapshot o un mensaje del chat público) es pusheado a la cola de cada jugador. Con <code>shared_ptr</code> todas las colas apuntan al mismo mensaje, sin copiarlo.</li>
+<li><strong>Del receiver a la cola:</strong> el receiver tiene un <code>unique_ptr</code> y lo pasa a la cola con <code>std::move</code>, que lo convierte en <code>shared_ptr</code> sin copiar el mensaje.</li>
+<li><strong>En el lobby del cliente</strong>, al tener una comunicación sincrónica, se manda un mensaje creado en el momento y se espera la respuesta, sin necesidad de punteros.</li>
+</ul>
+<h2>Flujo de una conexión</h2>
+<p><a href="assets/diagrams/secuencia_conexion.png" target="_blank" title="Abrir en tamaño completo"><img src="assets/diagrams/secuencia_conexion.png" alt="Flujo de una conexión" style="max-width:100%; height:auto; display:block; margin:1rem auto;"></a></p>
