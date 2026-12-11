@@ -76,6 +76,13 @@
         text-decoration: underline dotted;
 }
 
+.panel-body img,
+.panel-body svg,
+.panel-body canvas,
+.panel-body iframe {
+        max-width: 100%;
+}
+
 /* ---------- Video promocional ---------- */
 .panel-body .video-embed {
         margin: 0 0 20px;

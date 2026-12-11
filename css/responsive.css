@@ -11,22 +11,68 @@
                 padding-bottom: 160px;
         }
 
+        .topbar {
+                padding-inline: 16px;
+        }
+
+        .tabs {
+                display: grid;
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                gap: 8px;
+                padding: 0;
+        }
+
+        .tab {
+                justify-content: center;
+                min-width: 0;
+                min-height: 54px;
+                padding: 8px 8px 10px;
+                gap: 6px;
+                font-size: 16px;
+        }
+
+        .tab-label {
+                display: block;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                text-align: left;
+        }
+
+        .tab-key {
+                display: none;
+        }
+
         .workspace {
-                grid-template-columns: 1fr;
+                grid-template-columns: minmax(0, 1fr);
                 gap: 18px;
+                width: 100%;
         }
 
         .sidebar {
                 position: static;
+                width: 100%;
+                max-width: 100%;
+        }
+
+        .panel {
+                width: 100%;
+                max-width: 100%;
         }
 
         .sub-list {
                 flex-direction: row;
                 flex-wrap: wrap;
+                gap: 6px;
         }
 
         .sub-list li {
                 flex: 1 1 45%;
+                min-width: 0;
+        }
+
+        .sub-btn {
+                min-height: 42px;
+                height: 100%;
         }
 
         .panel-body {
@@ -41,23 +87,35 @@
                 font-size: 23px;
         }
 
-        .tab {
-                padding: 8px 12px 10px;
-                font-size: 17px;
-        }
-
-        .tab-label {
-                display: none;
-        }
-
-        .tab-key {
-                display: none;
-        }
-
         .panel-body table {
                 font-size: 17px;
                 display: block;
                 overflow-x: auto;
+                overscroll-behavior-inline: contain;
+        }
+
+        .panel-body pre {
+                max-width: 100%;
+        }
+
+        .panel-body div.mermaid {
+                max-width: 100%;
+        }
+
+        .panel-nav {
+                flex-wrap: wrap;
+                padding-inline: 18px;
+        }
+
+        .nav-btn {
+                max-width: 100%;
+        }
+
+        .dialogue {
+                bottom: 10px;
+                width: calc(100% - 24px);
+                gap: 10px;
+                max-height: 150px;
         }
 }
 
@@ -66,16 +124,53 @@
                 padding: 14px 14px 6px;
         }
 
+        .brand-logo {
+                max-width: calc(100vw - 84px);
+                height: 44px;
+                object-fit: contain;
+        }
+
+        .tabs {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                margin-bottom: 16px;
+        }
+
+        .tab {
+                min-height: 48px;
+                font-size: 15px;
+        }
+
+        .tab-label {
+                white-space: normal;
+                line-height: 1.05;
+        }
+
+        .tab .icon {
+                width: 20px;
+                height: 20px;
+        }
+
         .app {
                 padding: 8px 14px 0;
         }
 
-        .brand-logo {
-                height: 44px;
-        }
-
         .sub-list li {
                 flex: 1 1 100%;
+        }
+
+        .panel-head {
+                align-items: flex-start;
+        }
+
+        .panel-icon {
+                width: 40px;
+                height: 40px;
+                flex: 0 0 auto;
+        }
+
+        .panel-title {
+                font-size: 20px;
+                overflow-wrap: anywhere;
         }
 
         .credits-grid {
@@ -92,6 +187,28 @@
 
         .dialogue-text {
                 font-size: 17px;
+        }
+
+        .dialogue-portrait {
+                width: 40px;
+            height: 40px;
+        }
+
+        .panel-nav {
+                flex-direction: column;
+                align-items: stretch;
+        }
+
+        .panel-nav > * {
+                width: 100%;
+        }
+
+        .nav-btn {
+                max-width: none;
+        }
+
+        .panel-body .lead {
+                font-size: 19px;
         }
 }
 

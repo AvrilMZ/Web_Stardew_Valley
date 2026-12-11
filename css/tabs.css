@@ -59,3 +59,7 @@
         background: var(--wood-dark);
         border: 2px solid var(--wood-darkest);
 }
+
+.tab-label {
+        min-width: 0;
+}

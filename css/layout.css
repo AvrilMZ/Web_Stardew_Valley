@@ -17,3 +17,9 @@
         gap: 26px;
         align-items: start;
 }
+
+.workspace>*,
+.panel,
+.sidebar {
+        min-width: 0;
+}
